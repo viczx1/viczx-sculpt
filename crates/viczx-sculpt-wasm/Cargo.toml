@@ -1,0 +1,18 @@
+[package]
+name = "viczx-sculpt-wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Zero-dependency WebAssembly core for viczx-sculpt (Node.js, Deno, Bun, and browsers)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+viczx-sculpt-core = { path = "../viczx-sculpt-core" }
+viczx-sculpt-lang = { path = "../viczx-sculpt-lang" }
+serde_json = "1"
+
+[lints]
+workspace = true

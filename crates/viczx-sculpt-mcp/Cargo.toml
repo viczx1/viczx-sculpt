@@ -1,0 +1,18 @@
+[package]
+name = "viczx-sculpt-mcp"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "viczx-sculpt-mcp"
+path = "src/main.rs"
+
+[dependencies]
+viczx-sculpt-core = { path = "../viczx-sculpt-core" }
+viczx-sculpt-lang = { path = "../viczx-sculpt-lang" }
+serde_json = "1.0"
+
+[lints]
+workspace = true
