@@ -576,6 +576,46 @@ fn tool_call_content(res: ToolCallResult) -> (Vec<Value>, bool) {
     (content, res.is_error)
 }
 
+/// Resolve import limits at startup: `--max-faces N` / `--max-import-mb N` (or `=` forms) override
+/// `VICZX_SCULPT_MAX_FACES` / `VICZX_SCULPT_MAX_IMPORT_MB`. Invalid values are a startup error.
+fn apply_import_limits_from<I, S>(args: I, env_faces: Option<String>, env_mb: Option<String>) -> Result<(), String>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    fn positive(flag: &str, raw: &str) -> Result<usize, String> {
+        match raw.trim().parse::<usize>() {
+            Ok(n) if n > 0 => Ok(n),
+            _ => Err(format!("invalid {flag} '{raw}': expected positive integer")),
+        }
+    }
+    let mut faces = match env_faces {
+        Some(v) => Some(positive("VICZX_SCULPT_MAX_FACES", &v)?),
+        None => None,
+    };
+    let mut mb = match env_mb {
+        Some(v) => Some(positive("VICZX_SCULPT_MAX_IMPORT_MB", &v)?),
+        None => None,
+    };
+    let mut iter = args.into_iter();
+    while let Some(arg) = iter.next() {
+        let s = arg.as_ref();
+        let (flag, val) = match s.split_once('=') {
+            Some((f, v)) if f.starts_with("--max-") => (f.to_string(), Some(v.to_string())),
+            _ if s == "--max-faces" || s == "--max-import-mb" => (s.to_string(), iter.next().map(|v| v.as_ref().to_string())),
+            _ => continue,
+        };
+        let raw = val.ok_or_else(|| format!("{flag} requires a positive integer"))?;
+        match flag.as_str() {
+            "--max-faces" => faces = Some(positive(&flag, &raw)?),
+            "--max-import-mb" => mb = Some(positive(&flag, &raw)?),
+            _ => {}
+        }
+    }
+    viczx_sculpt_core::import::set_import_limits(mb.map(|m| m.saturating_mul(1024 * 1024)), faces);
+    Ok(())
+}
+
 fn parse_log_path_from<I, S>(args: I, env_log: Option<String>) -> Option<PathBuf>
 where
     I: IntoIterator<Item = S>,
@@ -694,6 +734,14 @@ fn frame_from_bytes(raw: Vec<u8>, too_long: bool) -> io::Result<Frame> {
 }
 
 fn main() {
+    if let Err(e) = apply_import_limits_from(
+        std::env::args().skip(1),
+        std::env::var("VICZX_SCULPT_MAX_FACES").ok(),
+        std::env::var("VICZX_SCULPT_MAX_IMPORT_MB").ok(),
+    ) {
+        eprintln!("ERR: {e}");
+        std::process::exit(2);
+    }
     let log_path = parse_log_path_from(std::env::args().skip(1), std::env::var("VICZX_SCULPT_MCP_LOG").ok());
     // A blank, bare or missing --root stops the server: dropping it would start with no limit.
     let roots = match parse_roots_from(std::env::args().skip(1), std::env::var("VICZX_SCULPT_MCP_ROOT").ok()) {

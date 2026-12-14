@@ -258,7 +258,7 @@ impl Scene {
             allow_fs_import: true,
             fs_import_root: None,
             fs_import_roots: None,
-            max_faces_per_part: 200_000,
+            max_faces_per_part: crate::import::max_import_faces(),
             max_statements: 4_096,
             assets: BTreeMap::new(),
             query_notes: Vec::new(),
@@ -1163,7 +1163,7 @@ impl Scene {
         let name = name.into();
         if self.max_faces_per_part > 0 && mesh.faces.len() > self.max_faces_per_part {
             return Err(SceneError::OpFailed(format!(
-                "part '{name}' has {} faces, exceeding safety budget ({})",
+                "part '{name}' has {} faces, exceeding max face budget ({}); raise it with --max-faces N or VICZX_SCULPT_MAX_FACES",
                 mesh.faces.len(),
                 self.max_faces_per_part
             )));
