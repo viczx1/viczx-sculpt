@@ -591,3 +591,94 @@ pub fn make_sweep_advanced(
     m.ensure_outward_winding();
     Ok(m)
 }
+
+/// Offset a closed 2D polygon by `d` (outward for `d > 0`, inward for `d < 0`).
+///
+/// Each edge is moved along its outward normal and neighbouring offset lines are intersected
+/// (miter joins). A miter tip farther than `2*|d|` from the original vertex is replaced by two
+/// bevel points. Works for convex and simple concave polygons; inward offsets deeper than the
+/// local feature size may fold over and are not trimmed.
+pub fn offset_polygon_2d(pts: &[(f64, f64)], d: f64) -> Result<Vec<(f64, f64)>, String> {
+    if !d.is_finite() {
+        return Err("offset2d needs a finite distance".into());
+    }
+    if pts.iter().any(|p| !p.0.is_finite() || !p.1.is_finite()) {
+        return Err("offset2d needs finite points".into());
+    }
+    // Drop consecutive duplicates (including a repeated closing point).
+    let mut poly: Vec<(f64, f64)> = Vec::with_capacity(pts.len());
+    for &p in pts {
+        if let Some(&q) = poly.last() {
+            if (p.0 - q.0).hypot(p.1 - q.1) <= 1e-12 {
+                continue;
+            }
+        }
+        poly.push(p);
+    }
+    while poly.len() > 1 {
+        let (f, l) = (poly[0], poly[poly.len() - 1]);
+        if (f.0 - l.0).hypot(f.1 - l.1) <= 1e-12 {
+            poly.pop();
+        } else {
+            break;
+        }
+    }
+    let n = poly.len();
+    if n < 3 {
+        return Err("offset2d needs at least 3 distinct points".into());
+    }
+    if d.abs() <= 1e-12 {
+        return Ok(poly);
+    }
+
+    let area2: f64 = (0..n)
+        .map(|i| {
+            let (a, b) = (poly[i], poly[(i + 1) % n]);
+            a.0 * b.1 - b.0 * a.1
+        })
+        .sum();
+    if area2.abs() <= 1e-12 {
+        return Err("offset2d needs a polygon with non-zero area".into());
+    }
+    // Outward normal of edge (ex, ey) is (ey, -ex) for CCW loops and the opposite for CW.
+    let s = if area2 > 0.0 { 1.0 } else { -1.0 };
+
+    // Unit edge directions and outward normals, edge i runs poly[i] -> poly[i+1].
+    let mut dirs = Vec::with_capacity(n);
+    let mut norms = Vec::with_capacity(n);
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[(i + 1) % n]);
+        let (ex, ey) = (b.0 - a.0, b.1 - a.1);
+        let len = ex.hypot(ey);
+        let (ux, uy) = (ex / len, ey / len);
+        dirs.push((ux, uy));
+        norms.push((s * uy, -s * ux));
+    }
+
+    let limit = 2.0 * d.abs();
+    let mut out: Vec<(f64, f64)> = Vec::with_capacity(n * 2);
+    for i in 0..n {
+        let prev = (i + n - 1) % n;
+        let p = poly[i];
+        // Offset lines: edge `prev` and edge `i`.
+        let q_prev = (p.0 + norms[prev].0 * d, p.1 + norms[prev].1 * d);
+        let q_cur = (p.0 + norms[i].0 * d, p.1 + norms[i].1 * d);
+        let (e_prev, e_cur) = (dirs[prev], dirs[i]);
+        let denom = e_prev.0 * e_cur.1 - e_prev.1 * e_cur.0;
+        if denom.abs() < 1e-12 {
+            // Collinear neighbours: the offset points coincide.
+            out.push(q_cur);
+            continue;
+        }
+        let w = (q_cur.0 - q_prev.0, q_cur.1 - q_prev.1);
+        let t = (w.0 * e_cur.1 - w.1 * e_cur.0) / denom;
+        let m = (q_prev.0 + t * e_prev.0, q_prev.1 + t * e_prev.1);
+        if (m.0 - p.0).hypot(m.1 - p.1) > limit {
+            out.push(q_prev);
+            out.push(q_cur);
+        } else {
+            out.push(m);
+        }
+    }
+    Ok(out)
+}

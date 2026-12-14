@@ -749,6 +749,52 @@ impl Framebuffer {
     }
 }
 
+/// Crisp feature edges (dihedral > 22 deg or boundary) and smooth manifold edges with their two face normals.
+fn collect_blueprint_edges(mesh: &PolyMesh) -> (Vec<(Vec3, Vec3)>, Vec<(Vec3, Vec3, Vec3, Vec3)>) {
+    // Collect crisp feature edges in deterministic lexicographic order (dihedral > 22 deg or boundary)
+    let face_normals: Vec<Vec3> = (0..mesh.faces.len()).map(|fi| mesh.face_normal(fi)).collect();
+    let mut edge_runs: Vec<(u64, u32)> = Vec::with_capacity(mesh.faces.len() * 4);
+    for (fi, f) in mesh.faces.iter().enumerate() {
+        let n = f.verts.len();
+        for i in 0..n {
+            let u = f.verts[i];
+            let v = f.verts[(i + 1) % n];
+            if u != v {
+                let (lo, hi) = if u < v { (u as u64, v as u64) } else { (v as u64, u as u64) };
+                edge_runs.push(((lo << 32) | hi, fi as u32));
+            }
+        }
+    }
+    edge_runs.sort_unstable_by_key(|&(k, _)| k);
+    let cos_thresh = 22.0f64.to_radians().cos();
+    let mut feature_edges: Vec<(Vec3, Vec3)> = Vec::new();
+    // Smooth manifold edges with their two face normals: drawn per view where they form the
+    // outline (one face toward the viewer, one away), so spheres and cylinder sides show (#188).
+    let mut smooth_edges: Vec<(Vec3, Vec3, Vec3, Vec3)> = Vec::new();
+    let mut ei = 0usize;
+    while ei < edge_runs.len() {
+        let key = edge_runs[ei].0;
+        let mut ej = ei + 1;
+        while ej < edge_runs.len() && edge_runs[ej].0 == key {
+            ej += 1;
+        }
+        let u = (key >> 32) as usize;
+        let v = (key & 0xFFFF_FFFF) as usize;
+        if ej - ei != 2 || face_normals[edge_runs[ei].1 as usize].dot(face_normals[edge_runs[ei + 1].1 as usize]) < cos_thresh {
+            feature_edges.push((mesh.verts[u], mesh.verts[v]));
+        } else {
+            smooth_edges.push((
+                mesh.verts[u],
+                mesh.verts[v],
+                face_normals[edge_runs[ei].1 as usize],
+                face_normals[edge_runs[ei + 1].1 as usize],
+            ));
+        }
+        ei = ej;
+    }
+    (feature_edges, smooth_edges)
+}
+
 #[derive(Clone, Copy)]
 struct OrthoCam {
     right: Vec3,
@@ -1870,47 +1916,7 @@ pub fn render_blueprint_svg_string_with_unit(
     let bb = mesh.aabb();
     let sz = bb.size();
 
-    // Collect crisp feature edges in deterministic lexicographic order (dihedral > 22 deg or boundary)
-    let face_normals: Vec<Vec3> = (0..mesh.faces.len()).map(|fi| mesh.face_normal(fi)).collect();
-    let mut edge_runs: Vec<(u64, u32)> = Vec::with_capacity(mesh.faces.len() * 4);
-    for (fi, f) in mesh.faces.iter().enumerate() {
-        let n = f.verts.len();
-        for i in 0..n {
-            let u = f.verts[i];
-            let v = f.verts[(i + 1) % n];
-            if u != v {
-                let (lo, hi) = if u < v { (u as u64, v as u64) } else { (v as u64, u as u64) };
-                edge_runs.push(((lo << 32) | hi, fi as u32));
-            }
-        }
-    }
-    edge_runs.sort_unstable_by_key(|&(k, _)| k);
-    let cos_thresh = 22.0f64.to_radians().cos();
-    let mut feature_edges: Vec<(Vec3, Vec3)> = Vec::new();
-    // Smooth manifold edges with their two face normals: drawn per view where they form the
-    // outline (one face toward the viewer, one away), so spheres and cylinder sides show (#188).
-    let mut smooth_edges: Vec<(Vec3, Vec3, Vec3, Vec3)> = Vec::new();
-    let mut ei = 0usize;
-    while ei < edge_runs.len() {
-        let key = edge_runs[ei].0;
-        let mut ej = ei + 1;
-        while ej < edge_runs.len() && edge_runs[ej].0 == key {
-            ej += 1;
-        }
-        let u = (key >> 32) as usize;
-        let v = (key & 0xFFFF_FFFF) as usize;
-        if ej - ei != 2 || face_normals[edge_runs[ei].1 as usize].dot(face_normals[edge_runs[ei + 1].1 as usize]) < cos_thresh {
-            feature_edges.push((mesh.verts[u], mesh.verts[v]));
-        } else {
-            smooth_edges.push((
-                mesh.verts[u],
-                mesh.verts[v],
-                face_normals[edge_runs[ei].1 as usize],
-                face_normals[edge_runs[ei + 1].1 as usize],
-            ));
-        }
-        ei = ej;
-    }
+    let (feature_edges, smooth_edges) = collect_blueprint_edges(mesh);
 
     let w = 1200.0f64;
     let h = 900.0f64;
@@ -2047,6 +2053,99 @@ pub fn write_blueprint_svg_with_unit(
     let mut bw = BufWriter::new(f);
     bw.write_all(svg.as_bytes()).map_err(|e| e.to_string())?;
     bw.flush().map_err(|e| e.to_string())
+}
+
+/// AutoCAD R12 ASCII DXF of three orthographic views (FRONT, RIGHT, TOP) laid out side by side.
+///
+/// Geometry uses LINE entities only, one layer per view, in model units (no scaling), so the
+/// drawing measures the same as the part. Edges match the SVG blueprint: sharp feature edges plus
+/// smooth-surface silhouettes for each view.
+pub fn render_blueprint_dxf_string_with_unit(mesh: &PolyMesh, unit: crate::units::Unit) -> Result<String, String> {
+    if mesh.faces.is_empty() || mesh.verts.is_empty() {
+        return Err("cannot draw DXF of empty mesh".into());
+    }
+    let (feature_edges, smooth_edges) = collect_blueprint_edges(mesh);
+    let sz = mesh.aabb().size();
+    let gap = 0.25 * sz.x.max(sz.y).max(sz.z).max(1e-6);
+    // $INSUNITS: 1 in, 2 ft, 4 mm, 5 cm, 6 m (micrometres have no code and are written as 0).
+    let insunits = match unit {
+        crate::units::Unit::Inch => 1,
+        crate::units::Unit::Foot => 2,
+        crate::units::Unit::Millimeter => 4,
+        crate::units::Unit::Centimeter => 5,
+        crate::units::Unit::Meter => 6,
+        crate::units::Unit::Micrometer => 0,
+    };
+    let views: [(&str, OrthoCam); 3] = [
+        ("FRONT", OrthoCam::from_dir(Vec3::new(0.0, 1.0, 0.0), Vec3::Z)),
+        ("RIGHT", OrthoCam::from_dir(Vec3::new(-1.0, 0.0, 0.0), Vec3::Z)),
+        ("TOP", OrthoCam::from_dir(Vec3::new(0.0, 0.0, -1.0), Vec3::Y)),
+    ];
+
+    let mut s = String::with_capacity((feature_edges.len() + smooth_edges.len()) * 3 * 120 + 2048);
+    let mut push = |code: &str, val: &str| {
+        s.push_str(code);
+        s.push('\n');
+        s.push_str(val);
+        s.push('\n');
+    };
+    push("0", "SECTION");
+    push("2", "HEADER");
+    push("9", "$INSUNITS");
+    push("70", &insunits.to_string());
+    push("0", "ENDSEC");
+    push("0", "SECTION");
+    push("2", "TABLES");
+    push("0", "TABLE");
+    push("2", "LAYER");
+    push("70", &(views.len() + 1).to_string());
+    for name in ["0", "FRONT", "RIGHT", "TOP"] {
+        push("0", "LAYER");
+        push("2", name);
+        push("70", "0");
+        push("62", "7");
+        push("6", "CONTINUOUS");
+    }
+    push("0", "ENDTAB");
+    push("0", "ENDSEC");
+    push("0", "SECTION");
+    push("2", "ENTITIES");
+
+    let mut x_off = 0.0f64;
+    for (layer, cam) in &views {
+        let (u_min, u_max, v_min, _, _, _) = project_view_bounds(&mesh.verts, cam);
+        let silhouette = smooth_edges.iter().filter_map(|&(a, b, n1, n2)| {
+            let (s1, s2) = (n1.dot(cam.fwd), n2.dot(cam.fwd));
+            ((s1 > 1e-9 && s2 <= 1e-9) || (s2 > 1e-9 && s1 <= 1e-9) || (s1 < -1e-9 && s2 >= -1e-9) || (s2 < -1e-9 && s1 >= -1e-9))
+                .then_some((a, b))
+        });
+        for (a, b) in feature_edges.iter().copied().chain(silhouette) {
+            let p0 = (x_off + a.dot(cam.right) - u_min, a.dot(cam.up) - v_min);
+            let p1 = (x_off + b.dot(cam.right) - u_min, b.dot(cam.up) - v_min);
+            if (p1.0 - p0.0).hypot(p1.1 - p0.1) <= 1e-9 {
+                continue;
+            }
+            push("0", "LINE");
+            push("8", layer);
+            push("10", &format!("{:.6}", p0.0));
+            push("20", &format!("{:.6}", p0.1));
+            push("30", "0.0");
+            push("11", &format!("{:.6}", p1.0));
+            push("21", &format!("{:.6}", p1.1));
+            push("31", "0.0");
+        }
+        x_off += (u_max - u_min) + gap;
+    }
+
+    push("0", "ENDSEC");
+    push("0", "EOF");
+    Ok(s)
+}
+
+/// Write the DXF blueprint (see [`render_blueprint_dxf_string_with_unit`]) to disk.
+pub fn write_blueprint_dxf_with_unit(mesh: &PolyMesh, path: &Path, unit: crate::units::Unit) -> Result<(), String> {
+    let dxf = render_blueprint_dxf_string_with_unit(mesh, unit)?;
+    std::fs::write(path, dxf).map_err(|e| format!("create {}: {e}", path.display()))
 }
 
 const fn make_crc32_table() -> [u32; 256] {

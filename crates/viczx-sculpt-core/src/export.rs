@@ -2358,8 +2358,9 @@ pub fn export_mesh_bytes_with_unit(mesh: &PolyMesh, ext: &str, unit: Unit) -> Re
         "stl" => write_stl_binary_bytes(mesh),
         "3mf" => write_3mf_bytes_with_unit(mesh, unit),
         "step" | "stp" => write_step_bytes_with_unit(mesh, unit),
+        "dxf" => crate::render::render_blueprint_dxf_string_with_unit(mesh, unit).map(String::into_bytes),
         other => Err(format!(
-            "unsupported export extension '.{other}' (supported: .glb, .obj, .stl, .3mf, .step)"
+            "unsupported export extension '.{other}' (supported: .glb, .obj, .stl, .3mf, .step, .dxf)"
         )),
     }
 }
@@ -2541,13 +2542,14 @@ pub(crate) fn export_mesh_with_name(
         "stl" => write_stl_binary(mesh, path),
         "3mf" => write_3mf_with_unit(mesh, path, unit),
         "step" | "stp" => write_step_with_unit(mesh, path, unit),
+        "dxf" => crate::render::write_blueprint_dxf_with_unit(mesh, path, unit),
         #[cfg(not(target_arch = "wasm32"))]
         "blend" => write_blend_with_unit(mesh, path, unit),
         _ => {
             #[cfg(not(target_arch = "wasm32"))]
-            let supported = ".glb, .obj, .stl, .3mf, .step, .blend";
+            let supported = ".glb, .obj, .stl, .3mf, .step, .dxf, .blend";
             #[cfg(target_arch = "wasm32")]
-            let supported = ".glb, .obj, .stl, .3mf, .step";
+            let supported = ".glb, .obj, .stl, .3mf, .step, .dxf";
             Err(format!("unsupported export extension '.{ext}' (supported: {supported})"))
         }
     }
