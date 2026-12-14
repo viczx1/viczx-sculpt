@@ -363,6 +363,7 @@ fn cleanup_keeps_actual_corner_attributes_and_mesh_metadata() {
                 texture: None,
                 image: None,
                 image_mime: None,
+                ..Material::default()
             },
         ];
         mesh.smooth_angle_deg = Some(17.5);

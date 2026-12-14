@@ -754,6 +754,18 @@ fn allowed_pipe_kwargs(op_name: &str) -> Option<&'static [&'static str]> {
             "faces",
             "image",
             "tag",
+            "preset",
+            "clearcoat",
+            "clearcoat_roughness",
+            "sheen",
+            "sheen_color",
+            "sheen_roughness",
+            "specular",
+            "thickness",
+            "attenuation_color",
+            "attenuation_distance",
+            "anisotropy",
+            "anisotropy_rotation",
         ],
         "mirror" => &["axis", "union"],
         "pattern_linear" | "array" => &["count", "n", "step", "union"],
@@ -763,7 +775,7 @@ fn allowed_pipe_kwargs(op_name: &str) -> Option<&'static [&'static str]> {
         "anim" => &["fps", "keys"],
         "rig" | "pose" => &[],
         "uv_box" => &["scale"],
-        "paint" => &["preset", "pattern", "colors", "scale", "stretch", "warp", "grain", "bump", "seed", "res", "roughness", "metallic", "rough_var", "faces", "tag", "expr"],
+        "paint" => &["preset", "pattern", "colors", "scale", "stretch", "warp", "grain", "bump", "seed", "res", "roughness", "metallic", "rough_var", "faces", "tag", "expr", "base"],
         "layer" => &["preset", "pattern", "colors", "mask", "opacity", "soft", "invert", "scale", "stretch", "warp", "grain", "bump", "seed", "roughness", "metallic", "rough_var", "expr", "image", "project", "center", "size", "up", "backfaces"],
         "blend" => &["k", "res", "cut", "tris"],
         "displace" => &["amp", "scale", "seed", "octaves"],
@@ -947,18 +959,116 @@ fn texture_from_args(pos: &[Val], kw: &HashMap<String, Val>, ctx: &str) -> Resul
     Ok((tex, roughness, metallic))
 }
 
+/// Picks the physical preset for a `mat`/`material` call. `material(...)` must name a preset; for
+/// `mat(...)`, `preset=` must be a preset and a bare name only selects one when it matches exactly.
+fn resolve_material_preset(
+    op_name: &str,
+    pos: &[Val],
+    kw: &HashMap<String, Val>,
+    ctx: &str,
+) -> Result<Option<viczx_sculpt_core::Material>, String> {
+    use viczx_sculpt_core::materials::{preset, preset_names, suggest};
+    let explicit = kw.get("preset").map(|v| v.as_str(ctx)).transpose()?;
+    let loose_name = pos.first().and_then(|v| v.as_str(ctx).ok());
+    let kw_name = kw.get("name").and_then(|v| v.as_str(ctx).ok());
+    let (candidate, strict) = if let Some(p) = explicit {
+        (Some(p), true)
+    } else if op_name == "material" {
+        (loose_name.or(kw_name), true)
+    } else {
+        (loose_name.or(kw_name), false)
+    };
+    let Some(candidate) = candidate else {
+        return Ok(None);
+    };
+    match preset(candidate) {
+        Some(m) => Ok(Some(m)),
+        None if strict => {
+            let hint = suggest(candidate).map(|s| format!("; did you mean '{s}'?")).unwrap_or_default();
+            Err(format!(
+                "{ctx}: unknown material preset '{candidate}'{hint} (available: {})",
+                preset_names().join(", ")
+            ))
+        }
+        None => Ok(None),
+    }
+}
+
+/// Physical-material keywords shared by `material(...)`, `mat(...)` and `paint(base=...)`.
+fn apply_material_extras(mat: &mut viczx_sculpt_core::Material, kw: &HashMap<String, Val>, ctx: &str) -> Result<(), String> {
+    let num = |key: &str| -> Result<Option<f32>, String> {
+        kw.get(key).map(|v| v.as_num(ctx).map(|x| x as f32)).transpose()
+    };
+    let unit = |x: f32| x.clamp(0.0, 1.0);
+    if let Some(v) = num("clearcoat")? {
+        mat.clearcoat = unit(v);
+    }
+    if let Some(v) = num("clearcoat_roughness")? {
+        mat.clearcoat_roughness = unit(v);
+    }
+    // `sheen=s` is a grey sheen of strength s; `sheen_color=(r,g,b)` tints it.
+    if let Some(v) = num("sheen")? {
+        mat.sheen_color = [unit(v); 3];
+    }
+    if let Some(cv) = kw.get("sheen_color") {
+        let v = cv.as_vec3(ctx)?;
+        mat.sheen_color = [unit(v.x as f32), unit(v.y as f32), unit(v.z as f32)];
+    }
+    if let Some(v) = num("sheen_roughness")? {
+        mat.sheen_roughness = unit(v);
+    }
+    if let Some(v) = num("specular")? {
+        mat.specular = unit(v);
+    }
+    if let Some(v) = num("thickness")? {
+        mat.thickness = v.max(0.0);
+    }
+    if let Some(v) = num("attenuation_distance")? {
+        mat.attenuation_distance = v.max(0.0);
+    }
+    if let Some(cv) = kw.get("attenuation_color") {
+        let v = cv.as_vec3(ctx)?;
+        mat.attenuation_color = [unit(v.x as f32), unit(v.y as f32), unit(v.z as f32)];
+    }
+    if let Some(v) = num("anisotropy")? {
+        mat.anisotropy = unit(v);
+    }
+    if let Some(v) = num("anisotropy_rotation")? {
+        mat.anisotropy_rotation = v;
+    }
+    Ok(())
+}
+
 fn paint_mesh(mesh: &mut PolyMesh, pos: &[Val], kw: &HashMap<String, Val>, ctx: &str) -> Result<(), String> {
     let (tex, roughness, metallic) = texture_from_args(pos, kw, ctx)?;
     let name = kw.get("preset").or_else(|| pos.first()).map(|v| v.as_str(ctx)).transpose()?.unwrap_or("noise");
     let tag = kw.get("faces").or_else(|| kw.get("tag")).map(|v| v.as_str(ctx)).transpose()?;
     let avg = tex.average_color();
-    let material = viczx_sculpt_core::Material {
-        name: format!("{name}_{}", tex.seed),
-        color: [avg[0], avg[1], avg[2], 1.0],
-        metallic,
-        roughness,
-        texture: Some(Box::new(tex)),
-        ..Default::default()
+    // `base="frosted_plastic"` keeps the texture's colour but takes the preset's physical
+    // response (transmission, clearcoat, sheen, ...); roughness and metallic still come from paint.
+    let base = match kw.get("base").map(|v| v.as_str(ctx)).transpose()? {
+        Some(b) => Some(viczx_sculpt_core::materials::preset(b).ok_or_else(|| {
+            format!("{ctx}: unknown material preset '{b}' for base=")
+        })?),
+        None => None,
+    };
+    let material = match base {
+        Some(b) => viczx_sculpt_core::Material {
+            name: format!("{name}_{}", tex.seed),
+            color: [avg[0], avg[1], avg[2], 1.0],
+            metallic,
+            roughness,
+            texture: Some(Box::new(tex)),
+            ..b
+        },
+        None => viczx_sculpt_core::Material {
+            name: format!("{name}_{}", tex.seed),
+            color: [avg[0], avg[1], avg[2], 1.0],
+            metallic,
+            roughness,
+            texture: Some(Box::new(tex)),
+            ..Default::default()
+        },
     };
     mesh.assign_material(material, tag);
     Ok(())
@@ -3323,14 +3433,23 @@ impl<'a> Parser<'a> {
                 Ok(mesh)
             }
             "mat" | "material" => {
-                let mname = kw.get("name").or_else(|| pos.first()).map(|v| v.as_str(&ctx)).transpose()?.unwrap_or("mat").to_string();
+                // `material("frosted_plastic", ...)` (and `mat(preset=...)`) start from a physical preset;
+                // any other `mat("name", ...)` keeps the free-name behaviour unless the name is a preset.
+                let preset_mat = resolve_material_preset(op_name, &pos, &kw, &ctx)?;
+                let defaults = preset_mat.unwrap_or_else(|| viczx_sculpt_core::Material {
+                    color: [0.78, 0.80, 0.84, 1.0],
+                    roughness: 0.5,
+                    ..Default::default()
+                });
+                let default_name = defaults.name.clone();
+                let mname = kw.get("name").or_else(|| pos.first()).map(|v| v.as_str(&ctx)).transpose()?.unwrap_or(if default_name == "default" { "mat" } else { default_name.as_str() }).to_string();
                 let mut rgba = if let Some(cv) = kw.get("color").or_else(|| pos.get(1)) {
                     cv.as_rgba(&ctx)?
                 } else {
-                    [0.78, 0.80, 0.84, 1.0]
+                    defaults.color
                 };
-                let metallic = kw.get("metallic").or_else(|| kw.get("m")).or_else(|| pos.get(2)).map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(0.0) as f32;
-                let roughness = kw.get("roughness").or_else(|| kw.get("r")).or_else(|| pos.get(3)).map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(0.5) as f32;
+                let metallic = kw.get("metallic").or_else(|| kw.get("m")).or_else(|| pos.get(2)).map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(defaults.metallic as f64) as f32;
+                let roughness = kw.get("roughness").or_else(|| kw.get("r")).or_else(|| pos.get(3)).map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(defaults.roughness as f64) as f32;
                 if let Some(av) = kw.get("alpha").or_else(|| kw.get("opacity")).or_else(|| kw.get("a")).or_else(|| pos.get(4)) {
                     rgba[3] = av.as_num(&ctx)? as f32;
                 }
@@ -3348,28 +3467,28 @@ impl<'a> Parser<'a> {
                         (v.z as f32).clamp(0.0, 1.0),
                     ]
                 } else {
-                    [0.0, 0.0, 0.0]
+                    defaults.emissive
                 };
                 let emissive_strength = kw
                     .get("emissive_strength")
                     .map(|v| v.as_num(&ctx))
                     .transpose()?
-                    .unwrap_or(1.0) as f32;
+                    .unwrap_or(defaults.emissive_strength as f64) as f32;
                 let transmission = kw
                     .get("transmission")
                     .map(|v| v.as_num(&ctx))
                     .transpose()?
-                    .unwrap_or(0.0) as f32;
+                    .unwrap_or(defaults.transmission as f64) as f32;
                 let ior = kw
                     .get("ior")
                     .map(|v| v.as_num(&ctx))
                     .transpose()?
-                    .unwrap_or(1.5) as f32;
+                    .unwrap_or(defaults.ior as f64) as f32;
                 let double_sided = kw
                     .get("double_sided")
                     .map(|v| v.as_bool(&ctx))
                     .transpose()?
-                    .unwrap_or(false);
+                    .unwrap_or(defaults.double_sided);
                 let tag_filter = kw.get("faces").or_else(|| kw.get("tag")).map(|v| v.as_str(&ctx)).transpose()?;
                 // `image="file.png"` goes through the same filesystem checks as load().
                 let (image, image_mime) = match kw.get("image").map(|v| v.as_str(&ctx)).transpose()? {
@@ -3381,7 +3500,7 @@ impl<'a> Parser<'a> {
                     }
                     None => (None, None),
                 };
-                let mat = viczx_sculpt_core::Material {
+                let mut mat = viczx_sculpt_core::Material {
                     image,
                     image_mime,
                     name: mname,
@@ -3394,7 +3513,9 @@ impl<'a> Parser<'a> {
                     ior: ior.clamp(1.0, 3.0),
                     double_sided,
                     texture: None,
+                    ..defaults
                 };
+                apply_material_extras(&mut mat, &kw, &ctx)?;
                 let needs_uv = mat.image.is_some() && mesh.faces.iter().all(|f| f.uvs.is_empty());
                 mesh.assign_material(mat, tag_filter);
                 if needs_uv {

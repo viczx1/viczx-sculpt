@@ -137,6 +137,20 @@ A pile of intersecting primitives is not a model. Work in this order:
 5. **Texture every visible part** with `paint(...)` (and layers for markings). A flat `mat(color=)` is for metal, plastic and glass, not fur, skin, wood or stone.
 6. **Render, look, and fix** before exporting: use `--view quad` to see front, side and top, and check the side that should face the viewer (a face must be visible). Do not report success without looking.
 
+### Materials
+
+Pick the real material of the object: `material("preset", color=...)` says what the surface is made of, `paint(...)` says what pattern is on it. They combine: `paint(..., base="frosted_plastic")` keeps the painted colour and takes the preset's transmission, clearcoat and sheen. Overrides: `color=`, `roughness=`, `metallic=`, `alpha=`, `clearcoat=`, `sheen=`, `sheen_color=`, `transmission=`, `ior=`, `thickness=`, `attenuation_color=`, `attenuation_distance=`, `anisotropy=`, `specular=`, `emissive=`.
+
+- Plastics: `clear_plastic`, `frosted_plastic`, `tinted_plastic`, `glossy_plastic`, `matte_plastic`, `rubber`, `silicone`, `car_paint`
+- Glass and liquids: `glass`, `frosted_glass`, `tinted_glass`, `water`, `ice`
+- Metals: `chrome`, `polished_steel`, `brushed_steel`, `aluminium`, `anodized_aluminium`, `gold`, `copper`, `brass`, `bronze`, `iron`
+- Ceramics and stone: `ceramic_glazed`, `porcelain`, `terracotta`, `concrete`, `marble_polished`
+- Wood and paper: `wood_varnished`, `wood_raw`, `paper`, `cardboard`
+- Fabrics: `cotton`, `denim`, `velvet`, `silk`, `leather`
+- Organic: `skin`, `wax`, `jade`
+
+An unknown name is an error that lists the presets. `mat("name", ...)` still takes free names unless the name is a preset.
+
 ### Organic skin
 ```viczx-sculpt
 body = limb([(0,0.25,0.55,0.34), (0,-0.05,0.85,0.30), (0,-0.22,1.12,0.20)], k=0.1)

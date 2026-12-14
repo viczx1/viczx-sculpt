@@ -115,6 +115,16 @@ fn default_ior() -> f32 {
     1.5
 }
 
+#[inline]
+fn default_specular() -> f32 {
+    1.0
+}
+
+#[inline]
+fn default_white() -> [f32; 3] {
+    [1.0, 1.0, 1.0]
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Material {
     pub name: String,
@@ -148,6 +158,36 @@ pub struct Material {
     /// MIME type of `image` (`image/png` or `image/jpeg`).
     #[serde(skip)]
     pub image_mime: Option<String>,
+    /// Clearcoat layer strength `0.0..=1.0` (`KHR_materials_clearcoat`; `0` = no coat).
+    #[serde(default)]
+    pub clearcoat: f32,
+    /// Clearcoat layer roughness `0.0..=1.0`.
+    #[serde(default)]
+    pub clearcoat_roughness: f32,
+    /// Sheen colour, display sRGB (`KHR_materials_sheen`; all zeros = no sheen).
+    #[serde(default)]
+    pub sheen_color: [f32; 3],
+    /// Sheen roughness `0.0..=1.0`.
+    #[serde(default)]
+    pub sheen_roughness: f32,
+    /// Specular strength `0.0..=1.0` (`KHR_materials_specular` `specularFactor`; `1.0` is the glTF default and is not written).
+    #[serde(default = "default_specular")]
+    pub specular: f32,
+    /// Volume thickness in model units (`KHR_materials_volume`; `0` = thin surface).
+    #[serde(default)]
+    pub thickness: f32,
+    /// Absorption colour, display sRGB, for transmissive volumes (`KHR_materials_volume`).
+    #[serde(default = "default_white")]
+    pub attenuation_color: [f32; 3],
+    /// Absorption distance in model units (`0` = no absorption).
+    #[serde(default)]
+    pub attenuation_distance: f32,
+    /// Anisotropy strength `0.0..=1.0` (`KHR_materials_anisotropy`; `0` = isotropic).
+    #[serde(default)]
+    pub anisotropy: f32,
+    /// Anisotropy direction in radians, relative to the tangent.
+    #[serde(default)]
+    pub anisotropy_rotation: f32,
 }
 
 /// Sniff a PNG or JPEG MIME type from the leading magic bytes.
@@ -176,6 +216,16 @@ impl Default for Material {
             texture: None,
             image: None,
             image_mime: None,
+            clearcoat: 0.0,
+            clearcoat_roughness: 0.0,
+            sheen_color: [0.0, 0.0, 0.0],
+            sheen_roughness: 0.0,
+            specular: 1.0,
+            thickness: 0.0,
+            attenuation_color: [1.0, 1.0, 1.0],
+            attenuation_distance: 0.0,
+            anisotropy: 0.0,
+            anisotropy_rotation: 0.0,
         }
     }
 }

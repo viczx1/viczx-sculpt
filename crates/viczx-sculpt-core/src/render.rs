@@ -1137,6 +1137,8 @@ fn render_framebuffer(
         texture: Option<&'m crate::texture::Texture>,
         /// Per-corner curvature for cavity/edge layers (zeros otherwise).
         curv: [f32; 3],
+        /// Cheap highlight terms for metals, clearcoat and sheen (preview only).
+        gloss: Gloss,
     }
 
     let vert_curv = if crate::texture::mesh_needs_curvature(mesh) { crate::texture::vertex_curvature(mesh) } else { Vec::new() };
@@ -1155,7 +1157,7 @@ fn render_framebuffer(
     for (fi, f) in mesh.faces.iter().enumerate() {
         let n = mesh.face_normal(fi);
         face_normals.push(n);
-        let (mut base_rgb, emissive_rgb, mut alpha, double_sided) =
+        let (mut base_rgb, emissive_rgb, mut alpha, double_sided, gloss) =
             if let Some(mat) = mesh.materials.get(f.mat_id as usize) {
                 let raw_a = mat.color[3].clamp(0.0, 1.0);
                 let trans = mat.transmission.clamp(0.0, 1.0);
@@ -1166,14 +1168,17 @@ fn render_framebuffer(
                     raw_a
                 };
                 let em_s = mat.emissive_strength.max(0.0);
+                let raw = [mat.color[0], mat.color[1], mat.color[2]];
+                let (diffuse_scale, gloss) = gloss_of(mat, raw);
                 (
-                    [mat.color[0], mat.color[1], mat.color[2]],
+                    [raw[0] * diffuse_scale, raw[1] * diffuse_scale, raw[2] * diffuse_scale],
                     [mat.emissive[0] * em_s, mat.emissive[1] * em_s, mat.emissive[2] * em_s],
                     eff_a,
                     mat.double_sided || mesh.open_surface,
+                    gloss,
                 )
             } else {
-                ([0.66, 0.75, 0.86], [0.0, 0.0, 0.0], 1.0, mesh.open_surface)
+                ([0.66, 0.75, 0.86], [0.0, 0.0, 0.0], 1.0, mesh.open_surface, Gloss::default())
             };
         if !f.colors.is_empty() && f.colors.len() == f.verts.len() {
             let inv_n = 1.0 / (f.colors.len() as f32);
@@ -1227,6 +1232,7 @@ fn render_framebuffer(
                     double_sided,
                     texture: mesh.materials.get(f.mat_id as usize).and_then(|m| m.texture.as_deref()),
                     curv: [curv_of(f.verts[ca]), curv_of(f.verts[cb]), curv_of(f.verts[cc])],
+                    gloss,
                 });
             }
         } else {
@@ -1242,6 +1248,7 @@ fn render_framebuffer(
                     double_sided,
                     texture: mesh.materials.get(f.mat_id as usize).and_then(|m| m.texture.as_deref()),
                     curv: [curv_of(tri[0]), curv_of(tri[1]), curv_of(tri[2])],
+                    gloss,
                 });
             }
         }
@@ -1368,10 +1375,11 @@ fn render_framebuffer(
                         let ndotf = nv.dot(fill_dir).max(0.0);
                         let hemi = 0.5 + 0.5 * nv.z;
                         let lum = (0.24 + 0.16 * hemi + 0.52 * ndotk + 0.18 * ndotf) as f32;
+                        let g = t.gloss.term(nv, key_dir);
                         [
-                            ((t.base[0] * lum + t.emissive[0]) * 255.0).clamp(0.0, 255.0),
-                            ((t.base[1] * lum + t.emissive[1]) * 255.0).clamp(0.0, 255.0),
-                            ((t.base[2] * lum + t.emissive[2]) * 255.0).clamp(0.0, 255.0),
+                            ((t.base[0] * lum + t.emissive[0] + g[0]) * 255.0).clamp(0.0, 255.0),
+                            ((t.base[1] * lum + t.emissive[1] + g[1]) * 255.0).clamp(0.0, 255.0),
+                            ((t.base[2] * lum + t.emissive[2] + g[2]) * 255.0).clamp(0.0, 255.0),
                         ]
                     };
                     fb.raster_tri_gouraud(
@@ -1389,10 +1397,11 @@ fn render_framebuffer(
                     let ndotf = n.dot(fill_dir).max(0.0);
                     let hemi = 0.5 + 0.5 * n.z;
                     let lum = (0.24 + 0.16 * hemi + 0.52 * ndotk + 0.18 * ndotf) as f32;
+                    let g = t.gloss.term(n, key_dir);
                     let col = [
-                        ((t.base[0] * lum + t.emissive[0]) * 255.0).clamp(0.0, 255.0) as u8,
-                        ((t.base[1] * lum + t.emissive[1]) * 255.0).clamp(0.0, 255.0) as u8,
-                        ((t.base[2] * lum + t.emissive[2]) * 255.0).clamp(0.0, 255.0) as u8,
+                        ((t.base[0] * lum + t.emissive[0] + g[0]) * 255.0).clamp(0.0, 255.0) as u8,
+                        ((t.base[1] * lum + t.emissive[1] + g[1]) * 255.0).clamp(0.0, 255.0) as u8,
+                        ((t.base[2] * lum + t.emissive[2] + g[2]) * 255.0).clamp(0.0, 255.0) as u8,
                     ];
                     fb.raster_tri(p0, p1, p2, col, *vp);
                 }
@@ -1423,10 +1432,11 @@ fn render_framebuffer(
                         let ndotf = nv.dot(fill_dir).max(0.0);
                         let hemi = 0.5 + 0.5 * nv.z;
                         let lum = (0.28 + 0.16 * hemi + 0.48 * ndotk + 0.18 * ndotf) as f32;
+                        let g = t.gloss.term(nv, key_dir);
                         [
-                            ((t.base[0] * lum + t.emissive[0]) * 255.0).clamp(0.0, 255.0),
-                            ((t.base[1] * lum + t.emissive[1]) * 255.0).clamp(0.0, 255.0),
-                            ((t.base[2] * lum + t.emissive[2]) * 255.0).clamp(0.0, 255.0),
+                            ((t.base[0] * lum + t.emissive[0] + g[0]) * 255.0).clamp(0.0, 255.0),
+                            ((t.base[1] * lum + t.emissive[1] + g[1]) * 255.0).clamp(0.0, 255.0),
+                            ((t.base[2] * lum + t.emissive[2] + g[2]) * 255.0).clamp(0.0, 255.0),
                         ]
                     };
                     let (c0, c1, c2) = if t.is_smooth {
@@ -1538,6 +1548,46 @@ pub fn render_view_png(mesh: &PolyMesh, path: &Path, size: usize, view: &str) ->
     let mut w = BufWriter::new(f);
     w.write_all(&bytes).map_err(|e| e.to_string())?;
     w.flush().map_err(|e| e.to_string())
+}
+
+/// Preview-only surface response derived from a material: a glint whose sharpness follows roughness,
+/// a sharper clearcoat glint, and grazing-angle sheen. Correctness lives in the GLB; this only makes
+/// metals, car paint and fabrics recognisable in the PNG.
+#[derive(Clone, Copy, Default)]
+struct Gloss {
+    spec: [f32; 3],
+    exp: f32,
+    coat: f32,
+    sheen: [f32; 3],
+}
+
+impl Gloss {
+    /// Highlight added to the Lambert term at camera-space normal `nv` (+z toward the viewer).
+    fn term(&self, nv: Vec3, key_dir: Vec3) -> [f32; 3] {
+        let half = (key_dir + Vec3::new(0.0, 0.0, 1.0)).normalized();
+        let ndh = nv.dot(half).max(0.0);
+        let glint = ndh.powf(f64::from(self.exp)) as f32;
+        let coat = ndh.powf(400.0) as f32 * self.coat;
+        let graze = (1.0 - nv.z.abs()).powi(3) as f32;
+        [0, 1, 2].map(|k| self.spec[k] * glint + coat + self.sheen[k] * graze)
+    }
+}
+
+/// Diffuse scale for the preview (metals are darker and tinted) and the matching `Gloss`.
+fn gloss_of(mat: &crate::mesh::Material, raw: [f32; 3]) -> (f32, Gloss) {
+    let m = mat.metallic.clamp(0.0, 1.0);
+    let r = mat.roughness.clamp(0.0, 1.0);
+    let dielectric = 0.12 * (1.0 - r);
+    let metal = 0.9 * (1.0 - 0.5 * r);
+    let spec = [0, 1, 2].map(|k| (1.0 - m) * dielectric + m * metal * raw[k]);
+    let sheen = [0, 1, 2].map(|k| mat.sheen_color[k].clamp(0.0, 1.0) * 0.8);
+    let gloss = Gloss {
+        spec,
+        exp: (2.0 / (r * r + 0.01)).clamp(4.0, 400.0),
+        coat: mat.clearcoat.clamp(0.0, 1.0) * 0.6,
+        sheen,
+    };
+    (1.0 - 0.75 * m, gloss)
 }
 
 /// Fast 4-wide SIMD screen-space ambient occlusion (cavity darkening) + outer/step depth silhouette pass.

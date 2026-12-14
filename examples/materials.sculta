@@ -1,0 +1,50 @@
+# Physical material library: one sphere per preset, one row per group (top to bottom).
+# Names per row, left to right:
+#   row 0 (plastics): clear_plastic, frosted_plastic, tinted_plastic, glossy_plastic, matte_plastic, rubber, silicone, car_paint
+#   row 1 (glass and liquids): glass, frosted_glass, tinted_glass, water, ice
+#   row 2 (metals): chrome, polished_steel, brushed_steel, aluminium, anodized_aluminium, gold, copper, brass, bronze, iron
+#   row 3 (ceramics and stone): ceramic_glazed, porcelain, terracotta, concrete, marble_polished
+#   row 4 (wood and paper): wood_varnished, wood_raw, paper, cardboard
+#   row 5 (fabrics): cotton, denim, velvet, silk, leather
+#   row 6 (organic): skin, wax, jade
+def ball(n, x, y) = sphere(0.45, segs=48, at=(x, y, 0)) | material(n)
+p0_0 = ball("clear_plastic", 0.00, 0.00)
+p0_1 = ball("frosted_plastic", 1.05, 0.00)
+p0_2 = ball("tinted_plastic", 2.10, 0.00)
+p0_3 = ball("glossy_plastic", 3.15, 0.00)
+p0_4 = ball("matte_plastic", 4.20, 0.00)
+p0_5 = ball("rubber", 5.25, 0.00)
+p0_6 = ball("silicone", 6.30, 0.00)
+p0_7 = ball("car_paint", 7.35, 0.00)
+p1_0 = ball("glass", 0.00, -1.05)
+p1_1 = ball("frosted_glass", 1.05, -1.05)
+p1_2 = ball("tinted_glass", 2.10, -1.05)
+p1_3 = ball("water", 3.15, -1.05)
+p1_4 = ball("ice", 4.20, -1.05)
+p2_0 = ball("chrome", 0.00, -2.10)
+p2_1 = ball("polished_steel", 1.05, -2.10)
+p2_2 = ball("brushed_steel", 2.10, -2.10)
+p2_3 = ball("aluminium", 3.15, -2.10)
+p2_4 = ball("anodized_aluminium", 4.20, -2.10)
+p2_5 = ball("gold", 5.25, -2.10)
+p2_6 = ball("copper", 6.30, -2.10)
+p2_7 = ball("brass", 7.35, -2.10)
+p2_8 = ball("bronze", 8.40, -2.10)
+p2_9 = ball("iron", 9.45, -2.10)
+p3_0 = ball("ceramic_glazed", 0.00, -3.15)
+p3_1 = ball("porcelain", 1.05, -3.15)
+p3_2 = ball("terracotta", 2.10, -3.15)
+p3_3 = ball("concrete", 3.15, -3.15)
+p3_4 = ball("marble_polished", 4.20, -3.15)
+p4_0 = ball("wood_varnished", 0.00, -4.20)
+p4_1 = ball("wood_raw", 1.05, -4.20)
+p4_2 = ball("paper", 2.10, -4.20)
+p4_3 = ball("cardboard", 3.15, -4.20)
+p5_0 = ball("cotton", 0.00, -5.25)
+p5_1 = ball("denim", 1.05, -5.25)
+p5_2 = ball("velvet", 2.10, -5.25)
+p5_3 = ball("silk", 3.15, -5.25)
+p5_4 = ball("leather", 4.20, -5.25)
+p6_0 = ball("skin", 0.00, -6.30)
+p6_1 = ball("wax", 1.05, -6.30)
+p6_2 = ball("jade", 2.10, -6.30)

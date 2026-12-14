@@ -57,7 +57,8 @@ pub(crate) fn linear_rgba_to_srgb(rgba: [f32; 4]) -> [f32; 4] {
 /// Converts sRGB `color[0..3]` and `emissive[0..3]` to linear RGB per glTF 2.0,
 /// emits `alphaMode: "BLEND"` whenever `color[3] < 1.0`, and records any used KHR
 /// material extensions (`KHR_materials_transmission`, `KHR_materials_ior`,
-/// `KHR_materials_emissive_strength`) in `used_extensions`.
+/// `KHR_materials_emissive_strength`, `KHR_materials_clearcoat`, `KHR_materials_sheen`,
+/// `KHR_materials_specular`, `KHR_materials_volume`, `KHR_materials_anisotropy`) in `used_extensions`.
 fn build_gltf_material(
     mat: &Material,
     used_extensions: &mut BTreeSet<&'static str>,
@@ -106,6 +107,61 @@ fn build_gltf_material(
         used_extensions.insert("KHR_materials_ior");
         mat_exts.insert("KHR_materials_ior".into(), serde_json::json!({ "ior": ior }));
     }
+    // Physical-material extensions: each is written only when it departs from the glTF default.
+    if mat.clearcoat > 1e-4 {
+        used_extensions.insert("KHR_materials_clearcoat");
+        mat_exts.insert(
+            "KHR_materials_clearcoat".into(),
+            serde_json::json!({
+                "clearcoatFactor": mat.clearcoat.clamp(0.0, 1.0),
+                "clearcoatRoughnessFactor": mat.clearcoat_roughness.clamp(0.0, 1.0)
+            }),
+        );
+    }
+    if mat.sheen_color.iter().any(|&c| c > 1e-4) {
+        used_extensions.insert("KHR_materials_sheen");
+        let sc = mat.sheen_color;
+        mat_exts.insert(
+            "KHR_materials_sheen".into(),
+            serde_json::json!({
+                "sheenColorFactor": [srgb_to_linear(sc[0]), srgb_to_linear(sc[1]), srgb_to_linear(sc[2])],
+                "sheenRoughnessFactor": mat.sheen_roughness.clamp(0.0, 1.0)
+            }),
+        );
+    }
+    if (mat.specular - 1.0).abs() > 1e-4 {
+        used_extensions.insert("KHR_materials_specular");
+        mat_exts.insert(
+            "KHR_materials_specular".into(),
+            serde_json::json!({ "specularFactor": mat.specular.clamp(0.0, 1.0) }),
+        );
+    }
+    if mat.thickness > 1e-4 || mat.attenuation_distance > 1e-4 {
+        used_extensions.insert("KHR_materials_volume");
+        let mut vol = serde_json::Map::new();
+        vol.insert("thicknessFactor".into(), serde_json::json!(mat.thickness.max(0.0)));
+        if mat.attenuation_distance > 1e-4 {
+            vol.insert("attenuationDistance".into(), serde_json::json!(mat.attenuation_distance));
+        }
+        let ac = mat.attenuation_color;
+        if ac.iter().any(|&c| (c - 1.0).abs() > 1e-4) {
+            vol.insert(
+                "attenuationColor".into(),
+                serde_json::json!([srgb_to_linear(ac[0]), srgb_to_linear(ac[1]), srgb_to_linear(ac[2])]),
+            );
+        }
+        mat_exts.insert("KHR_materials_volume".into(), serde_json::Value::Object(vol));
+    }
+    if mat.anisotropy > 1e-4 {
+        used_extensions.insert("KHR_materials_anisotropy");
+        mat_exts.insert(
+            "KHR_materials_anisotropy".into(),
+            serde_json::json!({
+                "anisotropyStrength": mat.anisotropy.clamp(0.0, 1.0),
+                "anisotropyRotation": mat.anisotropy_rotation
+            }),
+        );
+    }
     if !mat_exts.is_empty() {
         obj["extensions"] = serde_json::Value::Object(mat_exts);
     }
@@ -114,7 +170,7 @@ fn build_gltf_material(
 
 fn gltf_material_dedup_key(mat: &Material) -> String {
     format!(
-        "{}:{:?}:{}:{}:{:?}:{}:{}:{}:{}:{:?}",
+        "{}:{:?}:{}:{}:{:?}:{}:{}:{}:{}:{:?}:{}:{}:{:?}:{}:{}:{:?}:{}:{}:{}:{}",
         mat.name,
         mat.color,
         mat.metallic,
@@ -125,6 +181,16 @@ fn gltf_material_dedup_key(mat: &Material) -> String {
         mat.ior,
         mat.double_sided,
         mat.texture,
+        mat.clearcoat,
+        mat.clearcoat_roughness,
+        mat.sheen_color,
+        mat.sheen_roughness,
+        mat.specular,
+        mat.attenuation_color,
+        mat.thickness,
+        mat.attenuation_distance,
+        mat.anisotropy,
+        mat.anisotropy_rotation,
     )
 }
 

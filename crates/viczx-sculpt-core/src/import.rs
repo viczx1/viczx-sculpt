@@ -884,6 +884,7 @@ fn read_glb_geometry(
                         texture: None,
                         image,
                         image_mime,
+                        ..Material::default()
                     });
                     mat_map.insert(mi, slot);
                     Some(slot)
