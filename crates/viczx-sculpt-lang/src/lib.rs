@@ -162,6 +162,7 @@ name = expr | op (multi-line |; _tmp local; del("name"); def f(a=1)=expr; [e for
 hull(): convex hull of mesh (watertight triangles, collision shapes). offset2d(pts,d): closed 2D polygon offset by d (miter, bevel beyond 2|d|); use extrude2d(offset2d(pts,0.1),0,1).
 Prims (at=(x,y,z)|[...], z0=Z, rot=(rx,ry,rz)):
 box(sx,sy,sz) cyl(r,h,segs=32,axis=z) [6:k*60deg] cone(r0,r1,h,segs=32) sphere(r,segs=32,rings=) torus(R,r,segs=32,rings=) pipe(ro,ri,h)
+rings([(z,rx,ry),...],n=2,segs=48,smooth=0,cap=true,round_caps=false) superellipse stations (n=2 round, 4 rounded square, 8 near square; row (z,rx,ry,n,cx,cy) varies per row) = any body; smooth_profile([(a,b),...],segs=8,closed=false) Catmull-Rom curve for revolve/loft.
 revolve([(r,z),...],segs=32) extrude2d([(x,y),...],z0,z1,holes=) loft([(z,[(x,y),...]),...],t=0) sheet([[(x,y,z),...],...],t=0.02,closed=false) gear(z,m=,h=,bore=,helix=0) (helix in degrees, 0 = straight)
 plane(sx,sy,nx=1,ny=1) and sheet(...,t=0) are OPEN single-sided surfaces (exported double-sided; not solids, cannot be used in add/cut/intersect).
 arc_tube(center=,rx=,rz=,start=-90,end=90,r=) tube([(x,y,z),...],r=) thread(r0,r1,pitch,turns) text3d("T",height=,depth=,font="path.ttf") (font= obeys load() path rules)
@@ -170,6 +171,7 @@ add(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=
 bevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]
 move(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z) stick(base,dir=(0,-1,0),sink=0.4) (seat eyes/buttons on a surface)
 mat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false,image="file.png") material("preset",color=,roughness=,metallic=,alpha=,clearcoat=,sheen=,transmission=,thickness=,...) physical presets: glass, car_paint, velvet, chrome, wood_varnished, skin, ... (SKILL.md "Materials") color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units("mm") [m|cm|mm|um|in|ft] camera(at=(x,y,z),look=(x,y,z),fov=50) light("sun"|"point"|"spot",at=,look=,color=(r,g,b),intensity=Blender units: sun 3, point/spot 500 W,angle=45) clearance(a,b) section(part,z) features(part)
+Shaping: part | displace(expr="height = 0.002 * noise(p*8)",subdiv=2,max_edge=) moves verts along normal by a texture formula (needs subdivision: subdiv or max_edge); part | ribs(n,depth,z0=,z1=,axis=z,width=0.5) radial grip grooves on a revolved body (negative depth raises); part | wrap(radius,axis=z) bends flat x-y geometry (labels, logos) onto a cylinder, +z outward.
 Organic: limb([(x,y,z,radius),...],k=,res=,tris=) blend(a,b,[more],k=fillet,res=72,cut=[...],tris=) -> one smooth watertight skin.
 Texture: paint(preset,colors=[...],scale=,stretch=,warp=,grain=,bump=,roughness=,metallic=,seed=,faces=); presets wood marble stone brick tiles concrete rust brushed_metal leather fabric bark grass dirt sand lava skin camo checker noise; own: paint("cells"|"cracks"|"stripes"|"rings"|"gradient",colors=[...]). Baked into .glb.
 Layers: part | layer(preset_or_pattern,mask=MASK,opacity=1,colors=[...],scale=,roughness=,metallic=,soft=0.05,invert=false) after paint(); MASK: up|down|side|cavity|edges|noise(s)|("dir",(x,y,z))|("height",lo,hi)|("sphere",(x,y,z),r)|("box",lo,hi), or a list (multiplied). paint("solid",colors=[c]) is a flat fill. Layers stack in order over the base, baked to .glb and the PNG. Photo: layer("image",image="f.png"|jpg,project=(dx,dy,dz),up=(0,0,1),center=,size=,soft=0.2,backfaces=false,mask=) projects an image along project (the direction the projector points into the model), blended like any layer.
@@ -191,6 +193,10 @@ pub fn op_usage_hint(name: &str) -> Option<&'static str> {
         "decimate" | "lod" => Some("decimate(ratio=0.5, faces=)"),
         "remesh" => Some("remesh(voxel_size=0.0)"),
         "bisect" => Some("bisect(normal=(0,0,1), offset=0.0, clear_inner=false)"),
+        "rings" => Some("rings([(z,rx,ry[,n[,cx,cy]]),...], n=2, segs=48, smooth=0, cap=true, round_caps=false, x=0, y=0)"),
+        "smooth_profile" => Some("smooth_profile([(a,b),...], segs=8, closed=false)"),
+        "wrap" => Some("part | wrap(radius, axis=z)"),
+        "ribs" => Some("part | ribs(n, depth, z0=, z1=, axis=z, width=0.5)"),
         "load_scene" => Some("load_scene(\"path.glb\", yup=)"),
         "load_solid" => Some("load_solid(\"path.glb\", yup=)"),
         "load" | "import" => Some("load(\"path.glb|obj|stl\", yup=)"),

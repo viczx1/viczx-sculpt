@@ -206,6 +206,24 @@ lava = sphere(0.5, segs=48, at=(3.6, 0, 0.5)) | paint(expr="k = cells2(p*4 + fbm
 ```
 Marble: veins from a sine of a noisy `x`. Scales: hex cells with tone variation and a rim bump. Chipped paint: noise threshold reveals rust (`metal` 1 where paint is gone). Lava: `cells2` cracks with `glow`. A 1024px bake of the chipped recipe takes about 1.4 s.
 
+### Shaping anything
+Pick the tool by the form, then add detail as geometry (not paint) when it must be felt or seen in silhouette:
+- **Products and bodies with flat or squarish sides** (bottles, phones, soap, car bodies, shoe soles): `rings([(z, rx, ry[, n[, cx, cy]]), ...], n=2, segs=48, smooth=k, round_caps=, cap=)`. `n=2` is round, `n=4` rounded square, `n=8` near square, and a row may set its own `n`. Give few rows and `smooth=2..4` for a smooth body.
+- **Round things** (vases, cups, bulbs, lamps): `revolve(smooth_profile([(r,z),...], segs=8), segs=64)`. Input points are kept exactly.
+- **Organic blobs** (creatures, heads, rocks): `blend` or `limb` (see Organic skin).
+- **Surface detail as real geometry** (knurls, bark, scales, embossed rings): `| displace(expr='height = ...', subdiv=2)`. The expression language is the texture one (`p`, `n`, `noise`, `angle("z")`, ...). Assign only `height`, in model units. Keep it small next to the mesh edge length: if faces fold, the call errors and asks for a lower height or more `subdiv`.
+- **Grip grooves or ribs on a body of revolution**: `| ribs(n, depth, z0=, z1=, axis=z, width=0.5)`. A negative depth raises ribs. Radial refinement applies only to wall edges between `z0` and `z1`, so give the body at least 6 segments per rib, or a knurled cap will be too coarse.
+- **Labels, logos, text on a curved body**: flat `text3d`/`extrude2d`/`box` in the x-y plane, then `| wrap(radius, axis=z)`. The arc runs along x, the axis along y, and +z points away from the axis, so a label stands proud of the surface. Then `stick()` seats any small parts.
+
+Four tested examples (all watertight, `eval --strict`):
+```
+body = rings([(0,0.03,0.03,2), (0.1,0.035,0.035,2), (0.2,0.03,0.03,2)], segs=64, smooth=2)
+bar = rings([(0,0.04,0.025,3), (0.03,0.04,0.025,3)], segs=96, round_caps=true, smooth=2)
+vase = revolve(smooth_profile([(0.03,0), (0.05,0.1), (0.03,0.2)], segs=8), segs=64)
+bottle = rings([(0,0.03,0.03,2.6), (0.1,0.03,0.03,2.6), (0.2,0.03,0.03,2.6)], segs=144, smooth=3) | ribs(24, 0.0015, z0=0.05, z1=0.15)
+```
+Also verified: `jar = revolve([(0.03,0),(0.03,0.1)], segs=96) | displace(expr="height = 0.0008 * noise(p * 60)", subdiv=2)` and `label = box(0.08, 0.03, 0.001) | wrap(0.03)`. Full examples: `examples/water_bottle.sculta` and `examples/shapes_showcase.sculta`.
+
 ### Rig and animate
 ```viczx-sculpt
 arm = cyl(0.12, 1.2, segs=24, z0=0)

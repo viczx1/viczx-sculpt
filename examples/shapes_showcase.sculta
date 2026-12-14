@@ -1,0 +1,5 @@
+# Shaping tools side by side: a phone, a fluted vase and a bar of soap. Z up, metres.
+units("m")
+phone = rings([(0.0, 0.034, 0.069, 6), (0.002, 0.036, 0.071, 6), (0.006, 0.036, 0.071, 6), (0.008, 0.034, 0.069, 6)], segs=96) | mat("phone", color=(0.08, 0.08, 0.1), metallic=0.3, roughness=0.2)
+vase = revolve(smooth_profile([(0.04, 0.0), (0.07, 0.06), (0.06, 0.15), (0.09, 0.25), (0.05, 0.32), (0.045, 0.40)], segs=8), segs=128) | displace(expr='height = -0.003 * max(0, sin(24 * angle("z")))', subdiv=1) | move(0.15, 0, 0) | mat("vase", color=(0.85, 0.45, 0.25), roughness=0.4)
+soap = rings([(0.0, 0.04, 0.025, 3), (0.03, 0.04, 0.025, 3)], segs=96, round_caps=true, smooth=2) | move(-0.15, 0, 0) | mat("soap", color=(0.6, 0.9, 0.7), roughness=0.3)
