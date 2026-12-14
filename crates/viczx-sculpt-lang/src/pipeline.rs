@@ -518,6 +518,26 @@ fn max_call_positional(name: &str) -> Option<usize> {
     })
 }
 
+/// `[(name, (hx,hy,hz), (tx,ty,tz), parent), ...]` -> rig bone specs.
+fn parse_bone_specs(v: &Val, ctx: &str) -> Result<Vec<(String, [f64; 3], [f64; 3], String)>, String> {
+    let Val::List(items) = v else {
+        return Err(format!("{ctx}: expected a list of (name, head, tail, parent) tuples"));
+    };
+    let v3 = |x: &Val| -> Result<[f64; 3], String> {
+        let p = x.as_vec3(ctx)?;
+        Ok([p.x, p.y, p.z])
+    };
+    items
+        .iter()
+        .map(|it| match it {
+            Val::List(t) if t.len() == 4 => {
+                Ok((t[0].as_str(ctx)?.to_string(), v3(&t[1])?, v3(&t[2])?, t[3].as_str(ctx)?.to_string()))
+            }
+            _ => Err(format!("{ctx}: each bone is (\"name\", (hx,hy,hz), (tx,ty,tz), \"parent\")")),
+        })
+        .collect()
+}
+
 /// Most positional arguments each pipeline op reads (not counting the piped mesh).
 fn max_pipe_positional(op_name: &str) -> Option<usize> {
     Some(match op_name {
@@ -534,7 +554,8 @@ fn max_pipe_positional(op_name: &str) -> Option<usize> {
         "mirror" => 2,
         "pattern_linear" | "array" | "pattern_radial" | "radial" => 3,
         "decimate" | "lod" | "remesh" | "group" => 1,
-        "budget" | "uv_box" | "paint" => 1,
+        "budget" | "uv_box" | "paint" | "anim" => 1,
+        "rig" | "pose" => 1,
         "displace" | "rock" | "stairs" => 4,
         "terrain" => 7,
         "flat" => 0,
@@ -583,6 +604,7 @@ const PIPE_OP_NAMES: &[&str] = &[
     "subdiv", "move", "translate", "rot", "rotate", "scale", "align_z0", "align", "on", "place_on", "mat", "material",
     "color", "mirror", "pattern_linear", "array", "pattern_radial", "radial", "decimate", "lod", "smooth", "flat",
     "solidify", "deform", "unwrap", "uv", "vcolor", "bake_color", "remesh", "bisect", "pivot", "group", "paint", "blend",
+    "rig", "anim", "pose",
 ];
 
 /// " — did you mean 'x'?" for the closest known name, plus the full list of accepted names.
@@ -727,6 +749,8 @@ fn allowed_pipe_kwargs(op_name: &str) -> Option<&'static [&'static str]> {
         "pattern_radial" | "radial" => &["count", "n", "r", "radius", "axis", "union"],
         "decimate" | "lod" => &["ratio", "faces", "target_faces"],
         "budget" => &["tris", "triangles"],
+        "anim" => &["fps", "keys"],
+        "rig" | "pose" => &[],
         "uv_box" => &["scale"],
         "paint" => &["preset", "pattern", "colors", "scale", "stretch", "warp", "grain", "bump", "seed", "res", "roughness", "metallic", "rough_var", "faces", "tag"],
         "blend" => &["k", "res", "cut", "tris"],
@@ -3161,6 +3185,56 @@ impl<'a> Parser<'a> {
                 let octaves = kw.get("octaves").or_else(|| pos.get(3)).map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(3.0);
                 viczx_sculpt_core::ps2::displace(&mesh, amp, scale, seed.abs() as u64, octaves.clamp(1.0, 8.0) as usize)
                     .map_err(|e| format!("{ctx}: {e}"))
+            }
+            "rig" => {
+                let list = pos.first().ok_or(format!("{ctx}: rig() needs a bone list"))?;
+                let specs = parse_bone_specs(list, &ctx)?;
+                viczx_sculpt_core::rig::rig_mesh(&mut mesh, &specs).map_err(|e| format!("{ctx}: {e}"))?;
+                Ok(mesh)
+            }
+            "pose" => {
+                let list = pos.first().ok_or(format!("{ctx}: pose() needs a list of (bone, rx, ry, rz)"))?;
+                let Val::List(items) = list else {
+                    return Err(format!("{ctx}: expected a list of (bone, rx, ry, rz) tuples"));
+                };
+                let mut poses = Vec::with_capacity(items.len());
+                for it in items {
+                    match it {
+                        Val::List(t) if t.len() == 4 => {
+                            let bone = viczx_sculpt_core::rig::bone_index(&mesh, t[0].as_str(&ctx)?)
+                                .map_err(|e| format!("{ctx}: {e}"))?;
+                            poses.push((bone, [t[1].as_num(&ctx)?, t[2].as_num(&ctx)?, t[3].as_num(&ctx)?]));
+                        }
+                        _ => return Err(format!("{ctx}: each pose is (\"bone\", rx, ry, rz)")),
+                    }
+                }
+                viczx_sculpt_core::rig::apply_pose(&mut mesh, &poses).map_err(|e| format!("{ctx}: {e}"))?;
+                Ok(mesh)
+            }
+            "anim" => {
+                let name = pos.first().ok_or(format!("{ctx}: anim() needs a name"))?.as_str(&ctx)?.to_string();
+                let fps = kw.get("fps").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(24.0);
+                let raw = kw.get("keys").ok_or(format!("{ctx}: anim() needs keys=[(time, \"bone\", rx, ry, rz), ...]"))?;
+                let Val::List(items) = raw else {
+                    return Err(format!("{ctx}: keys must be a list of (time, \"bone\", rx, ry, rz) tuples"));
+                };
+                let mut keys = Vec::with_capacity(items.len());
+                for it in items {
+                    match it {
+                        Val::List(t) if t.len() == 5 => {
+                            let bone = viczx_sculpt_core::rig::bone_index(&mesh, t[1].as_str(&ctx)?)
+                                .map_err(|e| format!("{ctx}: {e}"))?;
+                            keys.push(viczx_sculpt_core::rig::RotKey {
+                                time: t[0].as_num(&ctx)?,
+                                bone,
+                                rot_deg: [t[2].as_num(&ctx)?, t[3].as_num(&ctx)?, t[4].as_num(&ctx)?],
+                            });
+                        }
+                        _ => return Err(format!("{ctx}: each key is (time, \"bone\", rx, ry, rz)")),
+                    }
+                }
+                viczx_sculpt_core::rig::add_animation(&mut mesh, &name, fps, keys).map_err(|e| format!("{ctx}: {e}"))?;
+                Ok(mesh)
             }
             "budget" => {
                 let tris = kw.get("tris").or_else(|| kw.get("triangles")).or_else(|| pos.first())

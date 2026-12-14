@@ -170,6 +170,8 @@ fn normalize_f32_unit(n: [f32; 3], fallback: [f32; 3], yup: bool) -> [f32; 3] {
 
 struct PackedGlbPrim {
     gid: usize,
+    /// Source mesh vertex index of each output vertex (used to fetch skin weights).
+    src: Vec<u32>,
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
     uvs: Vec<[f32; 2]>,
@@ -241,6 +243,7 @@ fn pack_glb_primitives(mesh: &PolyMesh, yup: bool, scale: f64) -> Vec<PackedGlbP
     }
 
     struct GroupBuilder {
+        src: Vec<u32>,
         positions: Vec<[f32; 3]>,
         normals: Vec<[f32; 3]>,
         uvs: Vec<[f32; 2]>,
@@ -258,6 +261,7 @@ fn pack_glb_primitives(mesh: &PolyMesh, yup: bool, scale: f64) -> Vec<PackedGlbP
             let v_est = nf * 4;
             let cap = (v_est * 2).next_power_of_two().max(64);
             Self {
+                src: Vec::with_capacity(v_est),
                 positions: Vec::with_capacity(v_est),
                 normals: Vec::with_capacity(v_est),
                 uvs: if has_uvs {
@@ -408,6 +412,7 @@ fn pack_glb_primitives(mesh: &PolyMesh, yup: bool, scale: f64) -> Vec<PackedGlbP
                             grp.bmin[k] = grp.bmin[k].min(coord);
                             grp.bmax[k] = grp.bmax[k].max(coord);
                         }
+                        grp.src.push(vi as u32);
                         grp.positions.push(p);
                         grp.normals.push(n);
                         if let Some(uv) = uv_opt {
@@ -437,6 +442,7 @@ fn pack_glb_primitives(mesh: &PolyMesh, yup: bool, scale: f64) -> Vec<PackedGlbP
         .filter(|(_, g)| !g.indices.is_empty() && !g.positions.is_empty())
         .map(|(gid, g)| PackedGlbPrim {
             gid,
+            src: g.src,
             positions: g.positions,
             normals: g.normals,
             uvs: g.uvs,
@@ -466,7 +472,7 @@ pub(crate) fn write_named_glb_bytes(
     unit: Unit,
     name: &str,
 ) -> Result<Vec<u8>, String> {
-    if crate::texture::has_textures(mesh) {
+    if crate::texture::has_textures(mesh) || mesh.skeleton.is_some() {
         // the multi-node writer embeds the baked images
         let shared = std::sync::Arc::new(mesh.clone());
         let node = crate::instancing::SceneExportNode {
@@ -750,7 +756,8 @@ pub fn write_scene_glb_bytes_with_options(
     }
 
     let (prototypes, instances): (Vec<&std::sync::Arc<PolyMesh>>, Vec<DedupInstance<'_>>) =
-        if opts.deduplicate {
+        // Rigged meshes are never deduplicated or instanced: each keeps its own skin.
+        if opts.deduplicate && !nodes.iter().any(|n| n.mesh.skeleton.is_some()) {
             let dedup = deduplicate_scene_nodes(nodes);
             (dedup.prototypes, dedup.instances)
         } else {
@@ -837,6 +844,29 @@ pub fn write_scene_glb_bytes_with_options(
             accessors.push(serde_json::json!({"bufferView":nrm_bv,"componentType":5126,"count":p.normals.len(),"type":"VEC3"}));
 
             let mut attrs = serde_json::json!({"POSITION": pos_acc, "NORMAL": nrm_acc});
+            if let Some(skel) = mesh.skeleton.as_deref() {
+                if skel.skin.len() != mesh.verts.len() {
+                    return Err("rig: skin weights are out of date with the mesh vertices".into());
+                }
+                let n = p.src.len();
+                let mut jbytes: Vec<u8> = Vec::with_capacity(n * 8);
+                let mut wbytes: Vec<u8> = Vec::with_capacity(n * 16);
+                for &s in &p.src {
+                    let (j, w) = skel.skin[s as usize];
+                    for c in j {
+                        jbytes.extend_from_slice(&c.to_le_bytes());
+                    }
+                    for c in w {
+                        wbytes.extend_from_slice(&c.to_le_bytes());
+                    }
+                }
+                let j_acc = crate::rig::push_accessor(&mut bin, &mut bviews, &mut accessors, &jbytes,
+                    serde_json::json!({"componentType": 5123, "count": n, "type": "VEC4"}));
+                let w_acc = crate::rig::push_accessor(&mut bin, &mut bviews, &mut accessors, &wbytes,
+                    serde_json::json!({"componentType": 5126, "count": n, "type": "VEC4"}));
+                attrs["JOINTS_0"] = serde_json::json!(j_acc);
+                attrs["WEIGHTS_0"] = serde_json::json!(w_acc);
+            }
             if !p.uvs.is_empty() {
                 let uv_off = bin.len();
                 for uv in &p.uvs { for c in uv { bin.extend_from_slice(&c.to_le_bytes()); } }
@@ -1040,6 +1070,9 @@ pub fn write_scene_glb_bytes_with_options(
             preserve_node_names: opts.preserve_node_names,
         };
         proto_strategies[pi] = choose_scene_pack_strategy(&feats);
+        if prototypes[pi].skeleton.is_some() {
+            proto_strategies[pi] = ScenePackStrategy::Standalone;
+        }
     }
 
     let mut emitted_gpu_proto = vec![false; prototypes.len()];
@@ -1190,6 +1223,77 @@ pub fn write_scene_glb_bytes_with_options(
         }
     }
 
+    // Rigged prototypes: joint node hierarchy (scene roots), one skin each, rotation animations.
+    let mut skins_json: Vec<serde_json::Value> = Vec::new();
+    let mut anims_json: Vec<serde_json::Value> = Vec::new();
+    let mut mesh_skin: HashMap<usize, usize> = HashMap::new();
+    for (pi, proto) in prototypes.iter().enumerate() {
+        let Some(skel) = proto.skeleton.as_deref() else { continue };
+        let Some(mid) = proto_to_gltf_mesh[pi] else { continue };
+        let bones = &skel.bones;
+        let base = gltf_nodes.len();
+        let mut kids: Vec<Vec<usize>> = vec![Vec::new(); bones.len()];
+        for (bi, b) in bones.iter().enumerate() {
+            let t = crate::rig::gltf_rest_translation(bones, bi, k, opts.yup);
+            gltf_nodes.push(serde_json::json!({"name": b.name, "translation": t}));
+            match b.parent {
+                Some(p) => kids[p].push(base + bi),
+                None => root_node_indices.push(base + bi),
+            }
+        }
+        for (bi, ch) in kids.into_iter().enumerate() {
+            if !ch.is_empty() {
+                gltf_nodes[base + bi]["children"] = serde_json::json!(ch);
+            }
+        }
+        let ibm: Vec<u8> = crate::rig::inverse_bind_floats(bones, k, opts.yup)
+            .iter()
+            .flat_map(|f| f.to_le_bytes())
+            .collect();
+        let ibm_acc = crate::rig::push_accessor(&mut bin, &mut bviews, &mut accessors, &ibm,
+            serde_json::json!({"componentType": 5126, "count": bones.len(), "type": "MAT4"}));
+        mesh_skin.insert(mid, skins_json.len());
+        skins_json.push(serde_json::json!({
+            "joints": (base..base + bones.len()).collect::<Vec<usize>>(),
+            "skeleton": base,
+            "inverseBindMatrices": ibm_acc
+        }));
+        for anim in &skel.animations {
+            let tracks = crate::rig::animation_tracks(anim, bones.len(), opts.yup);
+            if tracks.is_empty() {
+                continue;
+            }
+            let mut channels: Vec<serde_json::Value> = Vec::new();
+            let mut samplers: Vec<serde_json::Value> = Vec::new();
+            for (bi, keys) in tracks {
+                let tbytes: Vec<u8> = keys.iter().flat_map(|(t, _)| t.to_le_bytes()).collect();
+                let (tmin, tmax) = (keys[0].0, keys[keys.len() - 1].0);
+                let t_acc = crate::rig::push_accessor(&mut bin, &mut bviews, &mut accessors, &tbytes,
+                    serde_json::json!({"componentType": 5126, "count": keys.len(), "type": "SCALAR", "min": [tmin], "max": [tmax]}));
+                let qbytes: Vec<u8> = keys.iter().flat_map(|(_, q)| q.iter().flat_map(|c| c.to_le_bytes()).collect::<Vec<u8>>()).collect();
+                let q_acc = crate::rig::push_accessor(&mut bin, &mut bviews, &mut accessors, &qbytes,
+                    serde_json::json!({"componentType": 5126, "count": keys.len(), "type": "VEC4"}));
+                samplers.push(serde_json::json!({"input": t_acc, "output": q_acc, "interpolation": "LINEAR"}));
+                channels.push(serde_json::json!({"sampler": samplers.len() - 1, "target": {"node": base + bi, "path": "rotation"}}));
+            }
+            anims_json.push(serde_json::json!({
+                "name": anim.name,
+                "channels": channels,
+                "samplers": samplers,
+                "extras": {"fps": anim.fps}
+            }));
+        }
+    }
+    if !mesh_skin.is_empty() {
+        for node in gltf_nodes.iter_mut() {
+            if let Some(m) = node.get("mesh").and_then(|v| v.as_u64()) {
+                if let Some(&s) = mesh_skin.get(&(m as usize)) {
+                    node["skin"] = serde_json::json!(s);
+                }
+            }
+        }
+    }
+
     if gltf_nodes.is_empty() || root_node_indices.is_empty() {
         return Err("scene had no non-empty meshes to export".into());
     }
@@ -1221,6 +1325,12 @@ pub fn write_scene_glb_bytes_with_options(
         root["extensionsUsed"] = serde_json::json!(list);
     }
 
+    if !skins_json.is_empty() {
+        root["skins"] = serde_json::json!(skins_json);
+    }
+    if !anims_json.is_empty() {
+        root["animations"] = serde_json::json!(anims_json);
+    }
     let mut json_bytes = root.to_string().into_bytes();
     while json_bytes.len() % 4 != 0 { json_bytes.push(b' '); }
 

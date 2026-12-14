@@ -326,6 +326,9 @@ pub struct PolyMesh {
     pub pivot: Option<Pivot>,
     #[serde(default)]
     pub surfaces: Vec<AnalyticSurface>,
+    /// Optional rig (bones, skin weights, animations); `None` for static meshes.
+    #[serde(default)]
+    pub skeleton: Option<Box<crate::rig::Skeleton>>,
     next_lineage: LineageId,
     /// Geometry fingerprint (see [`PolyMesh::geometry_fingerprint`]) of the state in which this
     /// mesh was last proven free of self-intersections. Any later edit of `verts` or of a face's
@@ -393,6 +396,7 @@ impl PolyMesh {
             weighted_normals: true,
             pivot: None,
             surfaces: Vec::new(),
+            skeleton: None,
             next_lineage: 1,
             si_cert: None,
             manifold_cert: None,
