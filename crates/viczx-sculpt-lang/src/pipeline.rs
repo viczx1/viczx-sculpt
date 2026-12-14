@@ -485,6 +485,7 @@ fn max_call_positional(name: &str) -> Option<usize> {
         "floor" | "ceil" | "round" => 1,
         "pow" | "rand" => 2,
         "len" => 1,
+        "offset2d" => 2,
         "clamp" => 3,
         "bezier" => 2,
         "nurbs" | "bspline" => 3,
@@ -538,6 +539,7 @@ fn max_pipe_positional(op_name: &str) -> Option<usize> {
         "displace" | "rock" | "stairs" => 4,
         "terrain" => 7,
         "flat" => 0,
+        "hull" => 0,
         "pivot" => 1,
         "smooth" | "unwrap" | "uv" => 2,
         "vcolor" | "bake_color" => 1,
@@ -575,14 +577,14 @@ const CALL_NAMES: &[&str] = &[
     "box", "cyl", "cylinder", "prism", "cone", "frustum", "sphere", "torus", "revolve", "arc_tube", "tube", "extrude2d",
     "pipe", "hollow_cyl", "loft", "sheet", "thread", "helix", "sweep", "text3d", "text", "gear", "load", "import", "load_scene", "load_solid", "bezier", "nurbs",
     "bspline", "clearance", "section", "features", "facts", "checkpoint", "rollback", "undo", "units", "unit", "del", "remove", "allow", "group", "inst", "instance", "sqrt", "sin",
-    "cos", "tan", "asin", "acos", "atan", "atan2", "abs", "deg", "rad", "floor", "ceil", "round", "min", "max", "clamp", "pow", "rand", "len",
+    "cos", "tan", "asin", "acos", "atan", "atan2", "abs", "deg", "rad", "floor", "ceil", "round", "min", "max", "clamp", "pow", "rand", "len", "offset2d",
 ];
 
 const PIPE_OP_NAMES: &[&str] = &[
     "add", "union", "cut", "sub", "diff", "intersect", "bevel", "shell", "extrude", "inset", "subsurf",
     "subdiv", "move", "translate", "rot", "rotate", "scale", "align_z0", "align", "on", "place_on", "mat", "material",
     "color", "mirror", "pattern_linear", "array", "pattern_radial", "radial", "decimate", "lod", "smooth", "flat",
-    "solidify", "deform", "unwrap", "uv", "vcolor", "bake_color", "remesh", "bisect", "pivot", "group", "paint", "blend",
+    "solidify", "deform", "unwrap", "uv", "vcolor", "bake_color", "remesh", "bisect", "pivot", "group", "paint", "blend", "hull",
 ];
 
 /// " — did you mean 'x'?" for the closest known name, plus the full list of accepted names.
@@ -651,6 +653,7 @@ fn allowed_call_kwargs(name: &str) -> Option<&'static [&'static str]> {
     Some(match name {
         "sqrt" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "abs" | "deg" | "rad" => &["x"],
         "atan2" => &["y", "x"],
+        "offset2d" => &["points", "pts", "d", "offset"],
         "floor" | "ceil" | "round" => &["x"],
         "min" | "max" => &[],
         "clamp" => &["x", "lo", "hi"],
@@ -1877,6 +1880,14 @@ impl<'a> Parser<'a> {
                     _ => Err(format!("{ctx}: len() needs a list or string")),
                 }
             }
+            "offset2d" => {
+                let pts = kw.get("points").or_else(|| kw.get("pts")).or_else(|| pos.first())
+                    .ok_or(format!("{ctx}: offset2d needs a point list"))?.as_vec2_list(&ctx)?;
+                let d = kw.get("d").or_else(|| kw.get("offset")).or_else(|| pos.get(1))
+                    .ok_or(format!("{ctx}: offset2d needs a distance"))?.as_num(&ctx)?;
+                let out = viczx_sculpt_core::curves::offset_polygon_2d(&pts, d).map_err(|e| format!("{ctx}: {e}"))?;
+                return Ok(Val::List(out.into_iter().map(|(x, y)| Val::List(vec![Val::Num(x), Val::Num(y)])).collect()));
+            }
             "sqrt" => return Ok(Val::Num(check_finite(get_num(0, "x", None)?.sqrt(), "sqrt")?)),
             "sin" => return Ok(Val::Num(check_finite(get_num(0, "x", None)?.sin(), "sin")?)),
             "cos" => return Ok(Val::Num(check_finite(get_num(0, "x", None)?.cos(), "cos")?)),
@@ -2237,7 +2248,7 @@ impl<'a> Parser<'a> {
             | "mat" | "material" | "color"
             | "decimate" | "lod" | "smooth" | "flat" | "solidify" | "deform"
             | "unwrap" | "uv" | "vcolor" | "bake_color" | "remesh" | "bisect" | "pivot"
-            | "displace" | "budget" | "uv_box" | "paint" => {
+            | "displace" | "budget" | "uv_box" | "paint" | "hull" => {
                 if pos.is_empty() {
                     return Err(format!("{ctx}: requires target mesh as first argument (or use `mesh | {name}(...)`)"));
                 }
@@ -3162,6 +3173,7 @@ impl<'a> Parser<'a> {
                 viczx_sculpt_core::ps2::displace(&mesh, amp, scale, seed.abs() as u64, octaves.clamp(1.0, 8.0) as usize)
                     .map_err(|e| format!("{ctx}: {e}"))
             }
+            "hull" => viczx_sculpt_core::hull::convex_hull(&mesh.verts, op_id).map_err(|e| format!("{ctx}: {e}")),
             "budget" => {
                 let tris = kw.get("tris").or_else(|| kw.get("triangles")).or_else(|| pos.first())
                     .ok_or(format!("{ctx}: missing triangle budget"))?.as_num(&ctx)?;

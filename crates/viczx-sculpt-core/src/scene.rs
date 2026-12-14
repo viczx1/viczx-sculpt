@@ -759,12 +759,18 @@ impl Scene {
                 crate::export::write_scene_step_bytes_with_unit(&refs, self.unit)
                     .map_err(SceneError::OpFailed)
             }
+            "dxf" => {
+                let merged = self.merged_scene_mesh()?;
+                crate::render::render_blueprint_dxf_string_with_unit(&merged, self.unit)
+                    .map(String::into_bytes)
+                    .map_err(SceneError::OpFailed)
+            }
             "png" => self.render_preview_scene_bytes(512),
             "svg" => self
                 .export_blueprint_svg_scene_string()
                 .map(String::into_bytes),
             other => Err(SceneError::OpFailed(format!(
-                "unsupported scene export extension '.{other}' (supported: .glb, .obj, .stl, .3mf, .step, .stp, .png, .svg)"
+                "unsupported scene export extension '.{other}' (supported: .glb, .obj, .stl, .3mf, .step, .stp, .png, .svg, .dxf)"
             ))),
         }
     }
@@ -786,13 +792,13 @@ impl Scene {
                 let len = std::fs::metadata(path).map(|m| m.len() as usize).unwrap_or(0);
                 Ok(len)
             }
-            "glb" | "obj" | "3mf" | "stl" | "step" | "stp" | "png" | "svg" => {
+            "glb" | "obj" | "3mf" | "stl" | "step" | "stp" | "png" | "svg" | "dxf" => {
                 let bytes = self.export_scene_bytes(&ext)?;
                 std::fs::write(path, &bytes).map_err(|e| SceneError::OpFailed(e.to_string()))?;
                 Ok(bytes.len())
             }
             _ => Err(SceneError::OpFailed(format!(
-                "unsupported scene export extension '.{ext}' (supported: .glb, .blend, .obj, .3mf, .stl, .step, .png, .svg)"
+                "unsupported scene export extension '.{ext}' (supported: .glb, .blend, .obj, .3mf, .stl, .step, .png, .svg, .dxf)"
             ))),
         }
     }
