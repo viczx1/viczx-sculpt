@@ -847,6 +847,58 @@ pub fn align_mesh(mesh: &mut PolyMesh, axis: char, mode: &str, target: f64) -> R
 }
 
 /// Place `mesh` directly on top of `base` (`mesh.min.z = base.max.z + gap`).
+/// Move `mesh` along `dir` so its centre lands on the outer surface of `base`, then sink it into
+/// that surface by `sink` times its own half-size (0 = centred on the surface, 1 = just covered).
+/// Aims from the mesh's current position, so place it roughly first (eyes near the front of a head).
+pub fn stick_to_mesh(mesh: &mut PolyMesh, base: &PolyMesh, dir: Vec3, sink: f64) -> Result<(), String> {
+    let d = dir.normalized();
+    if d.len_sq() < 0.5 || !d.x.is_finite() {
+        return Err("stick: dir must be a non-zero direction".into());
+    }
+    let (bb, bb_base) = (mesh.aabb(), base.aabb());
+    if !bb.is_valid() || !bb_base.is_valid() {
+        return Err("stick: empty mesh".into());
+    }
+    let c = bb.center();
+    // start outside the base on the `dir` side of the current position and walk back along -dir
+    let reach = bb_base.size().len() + (c - bb_base.center()).len() + 1.0;
+    let origin = c + d * reach;
+    let ray = -d;
+    let mut best: Option<f64> = None;
+    for fi in 0..base.faces.len() {
+        for [ia, ib, ic] in base.triangulate_face(fi) {
+            let (a, b, cc) = (base.verts[ia], base.verts[ib], base.verts[ic]);
+            let (e1, e2) = (b - a, cc - a);
+            let p = ray.cross(e2);
+            let det = e1.dot(p);
+            if det.abs() < 1e-14 {
+                continue;
+            }
+            let inv = 1.0 / det;
+            let s = origin - a;
+            let u = s.dot(p) * inv;
+            if !(0.0..=1.0).contains(&u) {
+                continue;
+            }
+            let q = s.cross(e1);
+            let v = ray.dot(q) * inv;
+            if v < 0.0 || u + v > 1.0 {
+                continue;
+            }
+            let t = e2.dot(q) * inv;
+            if t > 0.0 && best.is_none_or(|bt| t < bt) {
+                best = Some(t);
+            }
+        }
+    }
+    let t = best.ok_or("stick: the line from this part along -dir never meets the base; place it in front of the base first")?;
+    let hit = origin + ray * t;
+    let half = bb.size().x.max(bb.size().y).max(bb.size().z) * 0.5;
+    let target = hit - d * (sink.clamp(-1.0, 1.0) * half);
+    mesh.translate(target - c);
+    Ok(())
+}
+
 pub fn place_on_mesh(mesh: &mut PolyMesh, base: &PolyMesh, gap: f64) {
     let bb_base = base.aabb();
     let bb_m = mesh.aabb();

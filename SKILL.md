@@ -130,9 +130,12 @@ A pile of intersecting primitives is not a model. Work in this order:
 
 1. **Break the object into forms** and list them with sizes before writing code (body, head, legs; or seat, legs, back).
 2. **Shape each form's silhouette** with `limb`, `revolve`, `loft`, `sweep`, `sheet` or `extrude2d`. Use plain primitives only for things that really are boxes, balls or tubes.
-3. **Join them.** Organic (creatures, plants, rocks, cushions): `blend(..., k=)`. Manufactured: `add`/`cut`, then `bevel`.
-4. **Texture** every visible part with `paint(...)`, matching the real material.
-5. **Render, look at all four views, and fix** proportions before exporting. Do not report success without looking.
+   - A torso is **one** `limb` chain along the spine (hips → chest → neck), not several stacked pieces: stacked pieces blend into visible "rolls".
+   - Neighbouring radii in a chain should change gradually (no more than about 1.5x per point).
+3. **Join them.** Organic (creatures, plants, rocks, cushions): `blend(..., k=)` with `k` about half the smaller radius where two forms meet (smaller `k` leaves a crease, larger melts detail away). Manufactured: `add`/`cut`, then `bevel`.
+4. **Put small features on the surface, never by guessed coordinates.** Eyes, noses, buttons, rivets: place them roughly in front, colour them, then `| stick(head, dir=(0,-1,0))` (`dir` points out of the surface they sit on). If `add()` warns that "nothing visible was added", the part is buried: use `stick`.
+5. **Texture every visible part** with `paint(...)` (and layers for markings). A flat `mat(color=)` is for metal, plastic and glass, not fur, skin, wood or stone.
+6. **Render, look, and fix** before exporting: use `--view quad` to see front, side and top, and check the side that should face the viewer (a face must be visible). Do not report success without looking.
 
 ### Organic skin
 ```viczx-sculpt

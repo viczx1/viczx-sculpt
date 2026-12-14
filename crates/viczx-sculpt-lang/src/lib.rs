@@ -168,7 +168,7 @@ arc_tube(center=,rx=,rz=,start=-90,end=90,r=) tube([(x,y,z),...],r=) thread(r0,r
 Ops (| or op(m,...); add/cut take at=):
 add(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=z) shell(t,open_top=true) subsurf(levels=1,crease=false)
 bevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]
-move(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z)
+move(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z) stick(base,dir=(0,-1,0),sink=0.4) (seat eyes/buttons on a surface)
 mat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false,image="file.png") color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units("mm") [m|cm|mm|um|in|ft] camera(at=(x,y,z),look=(x,y,z),fov=50) light("sun"|"point"|"spot",at=,look=,color=(r,g,b),intensity=Blender units: sun 3, point/spot 500 W,angle=45) clearance(a,b) section(part,z) features(part)
 Organic: limb([(x,y,z,radius),...],k=,res=,tris=) blend(a,b,[more],k=fillet,res=72,cut=[...],tris=) -> one smooth watertight skin.
 Texture: paint(preset,colors=[...],scale=,stretch=,warp=,grain=,bump=,roughness=,metallic=,seed=,faces=); presets wood marble stone brick tiles concrete rust brushed_metal leather fabric bark grass dirt sand lava skin camo checker noise; own: paint("cells"|"cracks"|"stripes"|"rings"|"gradient",colors=[...]). Baked into .glb.

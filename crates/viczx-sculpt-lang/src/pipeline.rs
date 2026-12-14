@@ -553,7 +553,7 @@ fn max_pipe_positional(op_name: &str) -> Option<usize> {
         "color" => 4,
         "align_z0" => 1,
         "align" => 3,
-        "on" | "place_on" => 2,
+        "on" | "place_on" | "stick" => 2,
         "mat" | "material" => 5,
         "mirror" => 2,
         "pattern_linear" | "array" | "pattern_radial" | "radial" => 3,
@@ -606,7 +606,7 @@ const CALL_NAMES: &[&str] = &[
 
 const PIPE_OP_NAMES: &[&str] = &[
     "add", "union", "cut", "sub", "diff", "intersect", "bevel", "shell", "extrude", "inset", "subsurf",
-    "subdiv", "move", "translate", "rot", "rotate", "scale", "align_z0", "align", "on", "place_on", "mat", "material",
+    "subdiv", "move", "translate", "rot", "rotate", "scale", "align_z0", "align", "on", "place_on", "stick", "mat", "material",
     "color", "mirror", "pattern_linear", "array", "pattern_radial", "radial", "decimate", "lod", "smooth", "flat",
     "solidify", "deform", "unwrap", "uv", "vcolor", "bake_color", "remesh", "bisect", "pivot", "group", "paint", "blend", "hull",
     "rig", "anim", "pose",
@@ -735,6 +735,7 @@ fn allowed_pipe_kwargs(op_name: &str) -> Option<&'static [&'static str]> {
         "color" => &["alpha", "opacity", "a", "faces", "tag"],
         "align" => &["axis", "mode", "val", "to"],
         "on" | "place_on" => &["base", "gap"],
+        "stick" => &["base", "dir", "sink"],
         "mat" | "material" => &[
             "name",
             "color",
@@ -2323,7 +2324,7 @@ impl<'a> Parser<'a> {
             // Functional call equivalents of pipeline ops: e.g. cut(base, cyl(...)), bevel(nut, top_rim, 0.1)
             "add" | "union" | "cut" | "sub" | "diff" | "intersect" | "bevel" | "shell"
             | "extrude" | "inset" | "subsurf" | "subdiv" | "move" | "translate" | "rot"
-            | "rotate" | "scale" | "align_z0" | "align" | "on" | "place_on" | "mirror"
+            | "rotate" | "scale" | "align_z0" | "align" | "on" | "place_on" | "stick" | "mirror"
             | "pattern_linear" | "pattern_radial" | "array" | "radial"
             | "mat" | "material" | "color"
             | "decimate" | "lod" | "smooth" | "flat" | "solidify" | "deform"
@@ -2886,6 +2887,7 @@ impl<'a> Parser<'a> {
         if mesh.open_surface || others.iter().any(|m| m.open_surface) {
             return Err(format!("{ctx}: open surfaces cannot be used in add/cut/intersect"));
         }
+        let vol_before = (kind == BoolOp::Union).then(|| mesh.signed_volume());
         if kind == BoolOp::Intersect && others.len() > 1 {
             let first = others.remove(0);
             let (u, _) = viczx_sculpt_core::boolean::boolean_batch_owned_certified(
@@ -2915,7 +2917,7 @@ impl<'a> Parser<'a> {
                 placements.len()
             ));
         }
-        if placements.len() * others.len() > 1 {
+        let result: Result<(PolyMesh, (bool, bool)), String> = if placements.len() * others.len() > 1 {
             let tools: Vec<PolyMesh> = placements
                 .iter()
                 .flat_map(|&p| {
@@ -2977,7 +2979,15 @@ impl<'a> Parser<'a> {
             let out = Arc::unwrap_or_clone(mesh);
             let certs = known_certs.unwrap_or((false, false));
             Ok((out, certs))
+        };
+        if let (Ok((out, _)), Some(before)) = (&result, vol_before) {
+            if before.abs() > 1e-18 && (out.signed_volume() - before).abs() <= 1e-9 * before.abs() {
+                self.scene.push_warning(format!(
+                    "{ctx}: the added shape lies entirely inside the part, so nothing visible was added (move it out, or use stick(base, dir=) to seat it on the surface)"
+                ));
+            }
         }
+        result
     }
 
     fn apply_pipe_op_inner(
@@ -3131,6 +3141,13 @@ impl<'a> Parser<'a> {
                 let mode = kw.get("mode").or_else(|| pos.get(1)).map(|v| v.as_str(&ctx)).transpose()?.unwrap_or("min");
                 let val = kw.get("val").or_else(|| kw.get("to")).or_else(|| pos.get(2)).map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(0.0);
                 viczx_sculpt_core::spatial::align_mesh(&mut mesh, ax, mode, val).map_err(|e| format!("{ctx}: {e}"))?;
+                Ok(mesh)
+            }
+            "stick" => {
+                let base = pos.first().or_else(|| kw.get("base")).ok_or(format!("{ctx}: missing base part"))?.as_mesh(&ctx)?;
+                let dir = kw.get("dir").or_else(|| pos.get(1)).map(|v| v.as_vec3(&ctx)).transpose()?.unwrap_or(Vec3::new(0.0, -1.0, 0.0));
+                let sink = kw.get("sink").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(0.4);
+                viczx_sculpt_core::spatial::stick_to_mesh(&mut mesh, &base, dir, sink).map_err(|e| format!("{ctx}: {e}"))?;
                 Ok(mesh)
             }
             "on" | "place_on" => {
