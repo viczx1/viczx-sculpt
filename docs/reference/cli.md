@@ -75,7 +75,7 @@ viczx-sculpt ships two command-line executables backed by the same `viczx-sculpt
 | Variable | Surface | Default | Effect |
 | --- | --- | --- | --- |
 | `BLENDER_BIN` | Native `viczx-sculpt`/`viczx-sculpt-mcp` and Node `viczx-sculpt`/`viczx-sculpt-mcp` | `blender` on `PATH` (or macOS `/Applications/Blender.app/Contents/MacOS/Blender`) | Path to local Blender binary invoked when exporting `.blend`. |
-| `VICZX_SCULPT_BIN` | `sandbox/viczx-sculpt.py` | Auto-discovered | Explicit path to static `viczx-sculpt` binary in air-gapped Python sandboxes. |
+| `VICZX_SCULPT_BIN` | `sandbox/viczx_sculpt.py` | Auto-discovered | Explicit path to static `viczx-sculpt` binary in air-gapped Python sandboxes. |
 
 ## Native vs WASM parity matrix
 

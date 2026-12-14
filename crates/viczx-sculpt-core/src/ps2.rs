@@ -47,7 +47,7 @@ fn face_normal(mesh: &PolyMesh, verts: &[usize]) -> Vec3 {
     for i in 0..verts.len() {
         let a = mesh.verts[verts[i]];
         let b = mesh.verts[verts[(i + 1) % verts.len()]];
-        n = n + a.cross(b);
+        n += a.cross(b);
     }
     n
 }
@@ -87,12 +87,12 @@ pub fn displace(mesh: &PolyMesh, amp: f64, scale: f64, seed: u64, octaves: usize
     for face in &out.faces {
         let n = face_normal(&out, &face.verts);
         for &v in &face.verts {
-            normals[v] = normals[v] + n;
+            normals[v] += n;
         }
     }
     for (v, n) in out.verts.iter_mut().zip(normals) {
         let d = fbm(*v / scale, seed, octaves) * amp;
-        *v = *v + n.normalized() * d;
+        *v += n.normalized() * d;
     }
     // displaced faces no longer lie on their original planes or cylinders
     for face in &mut out.faces {
@@ -156,6 +156,7 @@ pub fn make_rock(radius: f64, segs: usize, seed: u64, rough: f64, op_id: u32) ->
 }
 
 /// A closed block of land: a noisy top over a flat base `base` units below zero.
+#[expect(clippy::too_many_arguments, reason = "mirrors the terrain() script arguments one to one")]
 pub fn make_terrain(sx: f64, sy: f64, height: f64, nx: usize, ny: usize, seed: u64, base: f64, op_id: u32) -> Result<PolyMesh, String> {
     if !(sx > 0.0 && sy > 0.0 && height >= 0.0 && base > 0.0) {
         return Err("terrain needs positive sx, sy and base, and height of zero or more".into());

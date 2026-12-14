@@ -46,10 +46,10 @@ jobs:
           # Single-file offline sandbox kit (ChatGPT VM, AWS Lambda Python, air-gapped containers)
           mkdir -p dist/sandbox
           cp "$out/viczx-sculpt" dist/sandbox/viczx-sculpt
-          cp sandbox/viczx-sculpt.py dist/sandbox/viczx-sculpt.py
+          cp sandbox/viczx_sculpt.py dist/sandbox/viczx_sculpt.py
           cp SKILL.md dist/sandbox/SKILL.md
           chmod +x dist/sandbox/viczx-sculpt
-          (cd dist/sandbox && zip -9 "../../viczx-sculpt-sandbox-linux-${{ matrix.arch }}.zip" viczx-sculpt viczx-sculpt.py SKILL.md)
+          (cd dist/sandbox && zip -9 "../../viczx-sculpt-sandbox-linux-${{ matrix.arch }}.zip" viczx-sculpt viczx_sculpt.py SKILL.md)
 
       - name: Smoke test x86_64 static binary & offline sandbox kit
         if: matrix.arch == 'x86_64'
@@ -62,12 +62,12 @@ jobs:
           import sys, zipfile
           zipfile.ZipFile("viczx-sculpt-sandbox-linux-x86_64.zip").extractall("/tmp/ci_sandbox")
           sys.path.insert(0, "/tmp/ci_sandbox")
-          import viczx-sculpt
-          obs = viczx-sculpt.eval_pipe("flange = box(4,2,0.4) | cut(cyl(0.5,1))", strict=True)
+          import viczx_sculpt
+          obs = viczx_sculpt.eval_pipe("flange = box(4,2,0.4) | cut(cyl(0.5,1))", strict=True)
           assert "WT=ok" in obs and "NM=0" in obs, obs
-          assert len(viczx-sculpt.export_mesh("a = box(1,1,1)", "glb")) > 200
-          assert viczx-sculpt.render_png("a = box(1,1,1)", 128)[:2] == b"\x89P"
-          assert "<svg" in viczx-sculpt.draw_svg("a = box(1,1,1)")
+          assert len(viczx_sculpt.export_mesh("a = box(1,1,1)", "glb")) > 200
+          assert viczx_sculpt.render_png("a = box(1,1,1)", 128)[:2] == b"\x89P"
+          assert "<svg" in viczx_sculpt.draw_svg("a = box(1,1,1)")
           print("OK sandbox zip verified")
           PY
 

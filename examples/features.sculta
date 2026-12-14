@@ -1,0 +1,18 @@
+# Every newer feature in one scene: camera, lights, helical gear, convex hull, 2D offset,
+# TrueType text, an open single-sided leaf, and a rigged, animated arm.
+units("m")
+camera(at=(4,-5,3), look=(0,0,0.6), fov=45)
+light("sun", at=(3,-2,5), look=(0,0,0), color=(1,0.95,0.85), intensity=4)
+light("point", at=(-2,2,2), color=(0.6,0.7,1), intensity=300)
+floor = box(6, 6, 0.1, z0=-0.1) | paint("tiles", scale=0.5)
+g1 = gear(16, module=0.08, h=0.3, bore=0.1, helix=25, z0=0) | move(-1.6, -1, 0) | mat("steel", color=(0.7,0.72,0.75), metallic=0.9, roughness=0.3)
+_blob = sphere(0.4, at=(0, -1.8, 0.4)) | add(box(0.3, 0.3, 1.2, at=(0.25, -1.8, 0.6)))
+collider = hull(_blob) | move(0, 0, 0) | color(0.2, 0.6, 0.9, 0.5)
+plate = extrude2d(offset2d([(0,0),(1,0),(1,0.6),(0.5,0.3),(0,0.6)], 0.08), 0, 0.1) | move(1.2, -1.8, 0)
+# font= takes any .ttf/.otf; leave it out for the built-in font
+sign = text3d("viczx", height=0.35, depth=0.08, font="C:/Windows/Fonts/arialbd.ttf") | move(-0.9, 1.6, 0) | paint("brushed_metal")
+leaf = plane(0.5, 0.25) | rot(35, 0, 20) | move(1.6, 1.2, 0.5) | color(0.3, 0.6, 0.2)
+arm = cyl(0.12, 1.2, segs=24, z0=0) | move(1.5, 0.2, 0)
+  | rig([("upper", (1.5,0.2,0), (1.5,0.2,0.6), ""), ("lower", (1.5,0.2,0.6), (1.5,0.2,1.2), "upper")])
+  | anim("wave", fps=24, keys=[(0,"lower",0,0,0), (0.5,"lower",60,0,0), (1.0,"lower",0,0,0)])
+  | paint("skin")

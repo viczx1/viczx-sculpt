@@ -53,7 +53,7 @@ pub fn convex_hull(points: &[Vec3], op_id: u32) -> Result<PolyMesh, String> {
         hi = hi.max(*p);
     }
     let diag = (hi - lo).len();
-    if !(diag > 1e-12) {
+    if diag.is_nan() || diag <= 1e-12 {
         return Err("hull needs at least 4 non-coplanar points".into());
     }
     let eps = 1e-9 * diag;
@@ -102,17 +102,15 @@ pub fn convex_hull(points: &[Vec3], op_id: u32) -> Result<PolyMesh, String> {
         }
     }
 
-    loop {
-        let Some(fi) = faces.iter().position(|f| f.alive && !f.outside.is_empty()) else {
+    while let Some(fi) = faces.iter().position(|f| f.alive && !f.outside.is_empty()) {
+        // Furthest point of this face's outside set becomes the apex (the set is not empty).
+        let f = &faces[fi];
+        let Some(&apex) = f
+            .outside
+            .iter()
+            .max_by(|&&a, &&b| signed_dist(f, points[a]).total_cmp(&signed_dist(f, points[b])))
+        else {
             break;
-        };
-        // Furthest point of this face's outside set becomes the apex.
-        let apex = {
-            let f = &faces[fi];
-            *f.outside
-                .iter()
-                .max_by(|&&a, &&b| signed_dist(f, points[a]).total_cmp(&signed_dist(f, points[b])))
-                .unwrap()
         };
         let pa = points[apex];
 

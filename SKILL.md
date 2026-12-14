@@ -149,6 +149,23 @@ del("head")
 ### Textures
 `paint(preset)` then override anything: `colors=[low,...,high]`, `scale` (feature size), `stretch=(x,y,z)`, `warp`, `grain`, `bump` (relief depth), `roughness`, `metallic`, `seed`, `res` (baked pixels), `faces="top"`. Swatches: `examples/textures.sculta`. Paint after positioning a part; textures travel to `.glb` and the PNG preview only (other formats get the average colour).
 
+### Rig and animate
+```viczx-sculpt
+arm = cyl(0.12, 1.2, segs=24, z0=0)
+  | rig([("upper", (0,0,0), (0,0,0.6), ""), ("lower", (0,0,0.6), (0,0,1.2), "upper")])
+  | anim("wave", fps=24, keys=[(0,"lower",0,0,0), (0.5,"lower",60,0,0), (1.0,"lower",0,0,0)])
+```
+Bones are `(name, head, tail, parent)`; weights are automatic, and a coarse mesh is sliced along the bones so it bends. `pose([...])` bakes a pose into the mesh for previews. Export `.glb` to keep the skin and animations.
+
+### Leaves, paper, cloth
+`plane(sx, sy)` and `sheet(rows, t=0)` are single-sided open surfaces: strict mode accepts them, and they export double-sided. They cannot be used in `add`/`cut`/`intersect`.
+
+### Scene dressing
+`camera(at=, look=, fov=)` and `light("sun"|"point"|"spot", at=, look=, color=, intensity=)` go into the scene `.glb` (intensity in Blender units: sun about 3, point about 500). Mark deliberate overlaps so lint stays useful: `allow("overlap", "rock_*", "ground")`; kinds are `overlap`, `gap`, `thin`, `shells`, `all`.
+
+### More tools
+`hull()` (collision shapes), `offset2d(pts, d)`, `gear(..., helix=20)`, `text3d("Hi", font="path.ttf")`, `.dxf` export, `--turntable 12`. Everything at once: `examples/features.sculta`.
+
 ## 5. Verified Recipes
 
 ### Meshing Spur Gears (Single-Call Parametric Assembly)

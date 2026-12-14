@@ -137,7 +137,7 @@ export interface ViczxSculptObservation {
   text: string;
 }
 
-export interface Loadviczx-sculptOptions {
+export interface LoadViczxSculptOptions {
   /** Create a fresh WebAssembly.Instance instead of reusing the cached engine. */
   fresh?: boolean;
 }
@@ -238,7 +238,7 @@ export class ViczxSculptEngine {
 }
 
 /** Load and instantiate the viczx-sculpt WASM engine (cached by default). */
-export function loadviczx-sculpt(wasmSource?: WasmSource, opts?: Loadviczx-sculptOptions): Promise<ViczxSculptEngine>;
+export function loadViczxSculpt(wasmSource?: WasmSource, opts?: LoadViczxSculptOptions): Promise<ViczxSculptEngine>;
 /** One-shot helper: evaluate a script and return the parsed Observation. */
 export function evalPipe(code: string, opts?: EvalOptions): Promise<ViczxSculptObservation>;
 /** One-shot helper: evaluate a script and export binary bytes. */

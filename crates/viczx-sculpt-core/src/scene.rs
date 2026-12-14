@@ -196,7 +196,7 @@ pub struct Scene {
     /// Lint findings the script declared intended: `(kind, part pattern, other part pattern)`.
     pub allowances: Vec<(String, String, Option<String>)>,
     /// Camera declared with `camera(...)`; exported as a glTF perspective camera node when set.
-    pub camera: Option<SceneCamera>,
+    pub camera: Option<Box<SceneCamera>>,
     /// Lights declared with `light(...)`; exported as `KHR_lights_punctual` nodes.
     pub lights: Vec<SceneLight>,
 }
@@ -687,7 +687,7 @@ impl Scene {
         if self.export_settings.pivot != crate::mesh::Pivot::Origin || self.parts.values().any(|e| e.mesh.pivot.is_some()) {
             opts.deduplicate = false;
         }
-        let glb = crate::export::write_scene_glb_bytes_with_lights(&nodes, self.unit, opts, self.camera, &self.lights)
+        let glb = crate::export::write_scene_glb_bytes_with_lights(&nodes, self.unit, opts, self.camera.as_deref().copied(), &self.lights)
             .map_err(SceneError::OpFailed)?;
         let extras: Vec<(&str, serde_json::Value)> = self
             .parts

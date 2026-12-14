@@ -1353,7 +1353,12 @@ pub fn write_scene_glb_bytes_with_lights(
         let mut def = serde_json::json!({
             "type": ltype,
             "color": [srgb_to_linear(light.color[0] as f32), srgb_to_linear(light.color[1] as f32), srgb_to_linear(light.color[2] as f32)],
-            "intensity": light.intensity
+            // scripts give Blender units (sun strength, point/spot watts); glTF wants lux / candela
+            "intensity": if ltype == "directional" {
+                light.intensity * 683.0
+            } else {
+                light.intensity * 683.0 / (4.0 * std::f64::consts::PI)
+            }
         });
         if let Some(spot) = extra {
             def["spot"] = spot;

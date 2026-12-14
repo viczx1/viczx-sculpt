@@ -1,6 +1,6 @@
 # viczx-sculpt Documentation
 
-viczx-sculpt (`v0.4.6`) is a headless, pure-Rust 3D polyhedral modeling engine built for AI agents, edge runtimes, CI pipelines, and developers. It runs through a native CLI (`viczx-sculpt`), a zero-dependency universal npm WASM package (`viczx-sculpt` for Node.js, Cloudflare Workers, Edge, and browsers), an MCP stdio server (`viczx-sculpt-mcp` / `viczx-sculpt-mcp`), an opt-in HTTP microservice (`viczx-sculpt-server`), and an offline Python sandbox kit (`sandbox/viczx-sculpt.py`).
+viczx-sculpt (`v0.4.6`) is a headless, pure-Rust 3D polyhedral modeling engine built for AI agents, edge runtimes, CI pipelines, and developers. It runs through a native CLI (`viczx-sculpt`), a zero-dependency universal npm WASM package (`viczx-sculpt` for Node.js, Cloudflare Workers, Edge, and browsers), an MCP stdio server (`viczx-sculpt-mcp` / `viczx-sculpt-mcp`), an opt-in HTTP microservice (`viczx-sculpt-server`), and an offline Python sandbox kit (`sandbox/viczx_sculpt.py`).
 
 ```mermaid
 flowchart LR
@@ -55,7 +55,7 @@ flowchart LR
 These root files are packaged inside the `viczx-sculpt` npm tarball and tuned for coding agents:
 
 - [`docs/agent-setup.md`](agent-setup.md): Self-contained interactive setup runbook for coding agents (with truncation guard and per-step checks).
-- [`SKILL.md`](../SKILL.md): Drop-in agent skill with five smoke-tested `viczx-sculpt-Pipe` recipes.
+- [`SKILL.md`](../SKILL.md): Drop-in agent skill with seven smoke-tested `viczx-sculpt-Pipe` recipes.
 - [`AGENTS.md`](../AGENTS.md): Compact agent workflow rules and CLI/MCP invocation guide.
 - [`llms.txt`](../llms.txt): Self-contained machine-readable language cheat sheet and repository index.
 - [`grammar/viczx_sculpt_pipe.gbnf`](../grammar/viczx_sculpt_pipe.gbnf): Formal GBNF grammar for constrained local-LLM decoding.

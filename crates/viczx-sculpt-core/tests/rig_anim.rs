@@ -34,8 +34,8 @@ fn rigged_cylinder_exports_skin_and_animation_and_poses() {
 
     let bytes = write_glb_bytes_with_unit(&m, true, Unit::Meter).unwrap();
     let json = glb_json(&bytes);
-    assert!(json["skins"].as_array().map_or(false, |a| !a.is_empty()), "skins missing");
-    assert!(json["animations"].as_array().map_or(false, |a| !a.is_empty()), "animations missing");
+    assert!(json["skins"].as_array().is_some_and(|a| !a.is_empty()), "skins missing");
+    assert!(json["animations"].as_array().is_some_and(|a| !a.is_empty()), "animations missing");
     let text = json.to_string();
     assert!(text.contains("JOINTS_0"));
     assert!(text.contains("WEIGHTS_0"));

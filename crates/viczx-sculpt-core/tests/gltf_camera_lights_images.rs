@@ -37,7 +37,7 @@ fn textured_box(png: &[u8]) -> PolyMesh {
 fn camera_and_sun_light_are_exported() {
     let mut scene = Scene::new();
     scene.set_part("block", make_box(2.0, 2.0, 2.0, 1)).expect("part");
-    scene.camera = Some(SceneCamera { at: [5.0, -8.0, 4.0], look: [0.0, 0.0, 0.0], fov_deg: 50.0 });
+    scene.camera = Some(Box::new(SceneCamera { at: [5.0, -8.0, 4.0], look: [0.0, 0.0, 0.0], fov_deg: 50.0 }));
     scene.lights.push(SceneLight {
         kind: "sun".into(),
         at: [3.0, 3.0, 6.0],

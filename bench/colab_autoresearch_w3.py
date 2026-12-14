@@ -90,7 +90,7 @@ def cargo_env() -> Dict[str, str]:
     return env
 
 
-def build_viczx-sculpt() -> Tuple[bool, str]:
+def build_viczx_sculpt() -> Tuple[bool, str]:
     p = subprocess.run(
         ["cargo", "build", "--release", "-p", "viczx-sculpt-cli"],
         cwd=str(ROOT),
@@ -1260,7 +1260,7 @@ def main() -> None:
     print(f"  CPUs={os.cpu_count()} | Targets: uv.rs, remesh.rs, ops.rs(QEM), render.rs", flush=True)
     print("======================================================================", flush=True)
 
-    ok_b, err_b = build_viczx-sculpt()
+    ok_b, err_b = build_viczx_sculpt()
     if not ok_b:
         raise SystemExit(f"Initial build failed:\n{err_b}")
 
@@ -1323,7 +1323,7 @@ def main() -> None:
             return False
         bak = uv_p.read_text()
         uv_p.write_text(new_src)
-        ok_c, ec = build_viczx-sculpt()
+        ok_c, ec = build_viczx_sculpt()
         kept, res, reason = False, {}, ""
         if not ok_c:
             reason = f"compile err: {ec.splitlines()[-1][:90] if ec else 'err'}"
@@ -1392,7 +1392,7 @@ def main() -> None:
         if not new_src: return False
         bak = rm_p.read_text()
         rm_p.write_text(new_src)
-        ok_c, ec = build_viczx-sculpt()
+        ok_c, ec = build_viczx_sculpt()
         kept, res, reason = False, {}, ""
         if not ok_c:
             reason = f"compile err: {ec.splitlines()[-1][:90] if ec else 'err'}"
@@ -1458,7 +1458,7 @@ def main() -> None:
         if not new_src: return False
         bak = ops_p.read_text()
         ops_p.write_text(new_src)
-        ok_c, ec = build_viczx-sculpt()
+        ok_c, ec = build_viczx_sculpt()
         kept, res, reason = False, {}, ""
         if not ok_c:
             reason = f"compile err: {ec.splitlines()[-1][:90] if ec else 'err'}"
@@ -1520,7 +1520,7 @@ def main() -> None:
         if not new_src: return False
         bak = ren_p.read_text()
         ren_p.write_text(new_src)
-        ok_c, ec = build_viczx-sculpt()
+        ok_c, ec = build_viczx_sculpt()
         kept, reason = False, ""
         if not ok_c:
             reason = f"compile err: {ec.splitlines()[-1][:90] if ec else 'err'}"

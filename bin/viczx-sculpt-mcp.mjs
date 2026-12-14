@@ -11,7 +11,7 @@ import { appendFile, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { delimiter, dirname, extname, isAbsolute, join, parse, sep } from "node:path";
 import { performance } from "node:perf_hooks";
 import { createInterface } from "node:readline";
-import { loadviczx-sculpt } from "../lib/index.mjs";
+import { loadViczxSculpt } from "../lib/index.mjs";
 import { writeBlendFromGlbBytes } from "./blend-bridge.mjs";
 
 const VERSION = JSON.parse(
@@ -490,7 +490,7 @@ async function appendJournal(logPath, recSeq, tool, args, session, isError, text
 
 async function runServer() {
   const logPath = parseLogPath(process.argv.slice(2), process.env.VICZX_SCULPT_MCP_LOG);
-  let engine = await loadviczx-sculpt();
+  let engine = await loadViczxSculpt();
   const specPipe = engine.spec({ dialect: "pipe", gbnf: false });
   const tools = buildToolsSchema(specPipe);
   let session = engine.createSession();
@@ -540,7 +540,7 @@ async function runServer() {
       const t0 = performance.now();
       const [isError, text, pngs] = await handleToolCall(engine, session, name, args);
       if (engine._trapped) {
-        engine = await loadviczx-sculpt(undefined, { fresh: true });
+        engine = await loadViczxSculpt(undefined, { fresh: true });
         session = engine.createSession();
       }
       if (logPath) {

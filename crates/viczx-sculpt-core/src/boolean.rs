@@ -4973,26 +4973,26 @@ fn mirrored_retry(
         return None;
     }
     let c = a.aabb().center();
-    // one reflection: it resolves the seams seen in practice, and each try costs a full boolean
-    for flip in [Vec3::new(-1.0, 1.0, 1.0)] {
-        // reflect about the part's own centre so coordinates keep their magnitude
-        let reflect = |m: &PolyMesh| {
-            let mut out = m.clone();
-            out.translate(-c);
-            out.scale(flip);
-            out.translate(c);
-            out
-        };
-        let (ma, mb) = (reflect(a), reflect(b));
-        if let Ok((r, _, _)) = boolean_op_unchecked_core(OperandA::Borrowed(&ma), &mb, op, b_name, op_id, arrangement) {
-            if !r.faces.is_empty()
-                && count_bad_or_unoriented_edges(&r, &NO_FROZEN) == 0
-                && pinched_vertex_count(&r, None) == 0
-            {
-                return Some(reflect(&r));
-            }
+    // one reflection (in x): it resolves the seams seen in practice, and each try costs a full boolean
+    let flip = Vec3::new(-1.0, 1.0, 1.0);
+    // reflect about the part's own centre so coordinates keep their magnitude
+    let reflect = |m: &PolyMesh| {
+        let mut out = m.clone();
+        out.translate(-c);
+        out.scale(flip);
+        out.translate(c);
+        out
+    };
+    let (ma, mb) = (reflect(a), reflect(b));
+    if let Ok((r, _, _)) = boolean_op_unchecked_core(OperandA::Borrowed(&ma), &mb, op, b_name, op_id, arrangement) {
+        if !r.faces.is_empty()
+            && count_bad_or_unoriented_edges(&r, &NO_FROZEN) == 0
+            && pinched_vertex_count(&r, None) == 0
+        {
+            return Some(reflect(&r));
         }
     }
+
     None
 }
 

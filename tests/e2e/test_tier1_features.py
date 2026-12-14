@@ -844,7 +844,7 @@ def t1_17_4() -> None:
     with h.temp_dir() as td:
         td_p = pathlib.Path(td)
         glb_path = td_p / "box.glb"
-        r = h.run_viczx-sculpt(["eval", "--strict", "--out", str(glb_path)], stdin_text=(h.FIXTURES_DIR / "box_meters.sculta").read_text())
+        r = h.run_viczx_sculpt(["eval", "--strict", "--out", str(glb_path)], stdin_text=(h.FIXTURES_DIR / "box_meters.sculta").read_text())
         assert r.returncode == 0 and glb_path.is_file()
         for label, inp in [
             ("viczx-sculpt", h.FIXTURES_DIR / "box_meters.sculta"),

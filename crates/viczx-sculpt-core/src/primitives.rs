@@ -1618,7 +1618,7 @@ pub fn make_text_3d_font(text: &str, font_data: &[u8], height: f64, depth: f64, 
                 let mut v: Vec<(f64, f64)> = Vec::with_capacity(c.len());
                 for p in c {
                     let p = (p.0 * scale + pen_x, p.1 * scale);
-                    if v.last().map_or(true, |q: &(f64, f64)| (q.0 - p.0).abs() > 1e-9 || (q.1 - p.1).abs() > 1e-9) {
+                    if v.last().is_none_or(|q: &(f64, f64)| (q.0 - p.0).abs() > 1e-9 || (q.1 - p.1).abs() > 1e-9) {
                         v.push(p);
                     }
                 }
@@ -1921,7 +1921,8 @@ fn make_twisted_extrude(
             m.add_face(smallvec::smallvec![rings[k][a], rings[k][b], rings[k + 1][b], rings[k + 1][a]], op_id, Some("hole"));
         }
     }
-    let split = |ids: &[usize], pts: &[(f64, f64)]| -> ((Vec<(f64, f64)>, Vec<usize>), Vec<(Vec<(f64, f64)>, Vec<usize>)>) {
+    type Loop = (Vec<(f64, f64)>, Vec<usize>);
+    let split = |ids: &[usize], pts: &[(f64, f64)]| -> (Loop, Vec<Loop>) {
         let outer = (pts[..n].to_vec(), ids[..n].to_vec());
         let holes = if nh > 0 { vec![(pts[n..].to_vec(), ids[n..].to_vec())] } else { Vec::new() };
         (outer, holes)

@@ -70,13 +70,13 @@ Agents with terminal access (Claude Code, Codex, `boat.dev`, E2B, Modal, Daytona
 
 ## Option C: Air-gapped / no-network sandboxes (ChatGPT VM & Custom GPTs)
 
-In offline containers without outbound internet (such as ChatGPT Code Interpreter), upload `viczx-sculpt-sandbox-linux-x86_64.zip` from GitHub Releases (contains static `musl` `viczx-sculpt`, zero-dep [`sandbox/viczx-sculpt.py`](../../sandbox/viczx-sculpt.py), and `SKILL.md`):
+In offline containers without outbound internet (such as ChatGPT Code Interpreter), upload `viczx-sculpt-sandbox-linux-x86_64.zip` from GitHub Releases (contains static `musl` `viczx-sculpt`, zero-dep [`sandbox/viczx_sculpt.py`](../../sandbox/viczx_sculpt.py), and `SKILL.md`):
 
 ```python
 import sys, zipfile
 zipfile.ZipFile("/mnt/data/viczx-sculpt-sandbox-linux-x86_64.zip").extractall("/tmp/viczx_sculpt_kit")
 sys.path.insert(0, "/tmp/viczx_sculpt_kit")
-import viczx-sculpt
+import viczx_sculpt
 
 print(viczx-sculpt.eval_pipe(
     "flange = box(4, 2, 0.4) | cut(cyl(0.5, 1))",
@@ -85,7 +85,7 @@ print(viczx-sculpt.eval_pipe(
 ))
 ```
 
-`sandbox/viczx-sculpt.py` automatically copies the binary out of `noexec` mounts (such as `/mnt/data`) to `/tmp/viczx-sculpt` with `chmod 0755`.
+`sandbox/viczx_sculpt.py` automatically copies the binary out of `noexec` mounts (such as `/mnt/data`) to `/tmp/viczx-sculpt` with `chmod 0755`.
 
 ## Option D: Constrain local LLMs with the GBNF grammar
 

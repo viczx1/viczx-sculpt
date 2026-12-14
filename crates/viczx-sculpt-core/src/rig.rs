@@ -5,6 +5,7 @@
 //! parent frame. Rest pose has identity rotations, so a child bone's rest translation is
 //! `head - parent_head`.
 
+use crate::math::Vec3;
 use crate::mesh::PolyMesh;
 use serde::{Deserialize, Serialize};
 
@@ -142,9 +143,115 @@ pub fn rig_mesh(mesh: &mut PolyMesh, specs: &[BoneSpec]) -> Result<(), String> {
     if mesh.verts.is_empty() {
         return Err("rig: mesh has no vertices".into());
     }
+    refine_for_bending(mesh, &bones);
     let skin = compute_skin(mesh, &bones);
     mesh.skeleton = Some(Box::new(Skeleton { bones, skin, animations: Vec::new() }));
     Ok(())
+}
+
+/// A mesh needs vertex rows along its bones to bend at the joints (a plain cylinder has only its two
+/// caps): slice it along the bones' main direction when it has fewer than about 6 rows per bone.
+fn refine_for_bending(mesh: &mut PolyMesh, bones: &[Bone]) {
+    let mut span = [0.0f64; 3];
+    for b in bones {
+        for (k, s) in span.iter_mut().enumerate() {
+            *s += (b.tail[k] - b.head[k]).abs();
+        }
+    }
+    let axis = if span[0] >= span[1] && span[0] >= span[2] {
+        0
+    } else if span[1] >= span[2] {
+        1
+    } else {
+        2
+    };
+    let want = (bones.len() * 6).clamp(8, 48);
+    let mut rows: Vec<i64> = mesh.verts.iter().map(|v| ([v.x, v.y, v.z][axis] * 1e6).round() as i64).collect();
+    rows.sort_unstable();
+    rows.dedup();
+    if rows.len() >= want {
+        return;
+    }
+    let (lo, hi) = mesh.verts.iter().fold((f64::MAX, f64::MIN), |(l, h), v| {
+        let t = [v.x, v.y, v.z][axis];
+        (l.min(t), h.max(t))
+    });
+    for i in 1..want {
+        slice_at(mesh, axis, lo + (hi - lo) * i as f64 / want as f64);
+    }
+}
+
+/// Split every face that crosses the plane `coordinate[axis] == t`, sharing the new edge points
+/// between neighbouring faces so the mesh stays closed. Per-corner UVs and colours are interpolated.
+fn slice_at(mesh: &mut PolyMesh, axis: usize, t: f64) {
+    use std::collections::HashMap;
+    let coord = |p: Vec3| [p.x, p.y, p.z][axis];
+    let eps = 1e-9 * (1.0 + t.abs());
+    let mut cut_points: HashMap<(usize, usize), usize> = HashMap::new();
+    let faces = std::mem::take(&mut mesh.faces);
+    for face in faces {
+        let n = face.verts.len();
+        let side: Vec<f64> = face.verts.iter().map(|&v| coord(mesh.verts[v]) - t).collect();
+        let crosses = side.iter().any(|&d| d < -eps) && side.iter().any(|&d| d > eps);
+        if !crosses {
+            mesh.faces.push(face);
+            continue;
+        }
+        // walk the loop, inserting a point on every edge whose ends lie on opposite sides
+        let (has_uv, has_col) = (face.uvs.len() == n, face.colors.len() == n);
+        let mut verts = Vec::new();
+        let mut uvs = Vec::new();
+        let mut cols = Vec::new();
+        let mut on_plane = Vec::new();
+        for i in 0..n {
+            let j = (i + 1) % n;
+            let (a, b) = (face.verts[i], face.verts[j]);
+            verts.push(a);
+            on_plane.push(side[i].abs() <= eps);
+            if has_uv {
+                uvs.push(face.uvs[i]);
+            }
+            if has_col {
+                cols.push(face.colors[i]);
+            }
+            if (side[i] < -eps && side[j] > eps) || (side[i] > eps && side[j] < -eps) {
+                let w = side[i] / (side[i] - side[j]);
+                let key = if a < b { (a, b) } else { (b, a) };
+                let p = mesh.verts[a] + (mesh.verts[b] - mesh.verts[a]) * w;
+                let vi = *cut_points.entry(key).or_insert_with(|| {
+                    mesh.verts.push(p);
+                    mesh.verts.len() - 1
+                });
+                verts.push(vi);
+                on_plane.push(true);
+                let lerp = |x: f32, y: f32| x + (y - x) * w as f32;
+                if has_uv {
+                    uvs.push([lerp(face.uvs[i][0], face.uvs[j][0]), lerp(face.uvs[i][1], face.uvs[j][1])]);
+                }
+                if has_col {
+                    let (c0, c1) = (face.colors[i], face.colors[j]);
+                    cols.push([lerp(c0[0], c1[0]), lerp(c0[1], c1[1]), lerp(c0[2], c1[2]), lerp(c0[3], c1[3])]);
+                }
+            }
+        }
+        // a convex face meets the plane at exactly two points: split it there into two faces
+        let cuts: Vec<usize> = (0..verts.len()).filter(|&k| on_plane[k]).collect();
+        let make = |idx: Vec<usize>| {
+            let mut f = face.clone();
+            f.verts = idx.iter().map(|&k| verts[k]).collect();
+            f.uvs = if has_uv { idx.iter().map(|&k| uvs[k]).collect() } else { Vec::new() };
+            f.colors = if has_col { idx.iter().map(|&k| cols[k]).collect() } else { Vec::new() };
+            f
+        };
+        if cuts.len() == 2 && cuts[1] - cuts[0] >= 2 && verts.len() - (cuts[1] - cuts[0]) >= 2 {
+            let (c0, c1) = (cuts[0], cuts[1]);
+            mesh.faces.push(make((c0..=c1).collect()));
+            mesh.faces.push(make((c1..verts.len()).chain(0..=c0).collect()));
+        } else {
+            // unusual shape: keep it as one face with the new points on its edges (still closed)
+            mesh.faces.push(make((0..verts.len()).collect()));
+        }
+    }
 }
 
 /// Index of the bone called `name` on a rigged mesh.
@@ -355,7 +462,10 @@ pub(crate) fn inverse_bind_floats(bones: &[Bone], k: f64, yup: bool) -> Vec<f32>
 
 /// Keyframes of one animation grouped per bone as `(time, glTF-space quaternion)`, sorted by
 /// time with duplicate times collapsed (the last key wins).
-pub(crate) fn animation_tracks(anim: &Animation, bone_count: usize, yup: bool) -> Vec<(usize, Vec<(f32, [f32; 4])>)> {
+/// Per animated bone: its index and `(time, quaternion)` keys.
+pub(crate) type Track = (usize, Vec<(f32, [f32; 4])>);
+
+pub(crate) fn animation_tracks(anim: &Animation, bone_count: usize, yup: bool) -> Vec<Track> {
     let mut tracks: Vec<Vec<(f64, [f64; 4])>> = vec![Vec::new(); bone_count];
     for k in &anim.keys {
         let q = conv_quat(euler_quat(k.rot_deg), yup);

@@ -402,23 +402,23 @@ def t4_06() -> None:
 def t4_07() -> None:
     with h.temp_dir() as td:
         stl_path = h.write_binary_box_stl(pathlib.Path(td) / "box_40_30_20.stl", (40.0, 30.0, 20.0))
-        _, r_viczx-sculpt = h.run_viczx_sculpt_print_json(
+        _, r_viczx_sculpt = h.run_viczx_sculpt_print_json(
             ["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--unit", "m", "--printer", "bambu_x1c"]
         )
         _, r_stl = h.run_viczx_sculpt_print_json(
             ["check", str(stl_path), "--unit", "mm", "--printer", "bambu_x1c"]
         )
-        h.assert_check_clean(r_viczx-sculpt, "box_meters.sculta --unit m")
+        h.assert_check_clean(r_viczx_sculpt, "box_meters.sculta --unit m")
         h.assert_check_clean(r_stl, "box_40_30_20.stl --unit mm")
-        assert abs(r_viczx-sculpt["unit"]["scale_to_mm"] - 1000.0) < 1e-6
+        assert abs(r_viczx_sculpt["unit"]["scale_to_mm"] - 1000.0) < 1e-6
         assert abs(r_stl["unit"]["scale_to_mm"] - 1.0) < 1e-6
-        assert r_viczx-sculpt["checks"] == r_stl["checks"]
-        for rep in (r_viczx-sculpt, r_stl):
+        assert r_viczx_sculpt["checks"] == r_stl["checks"]
+        for rep in (r_viczx_sculpt, r_stl):
             sz = rep["stats"]["size_mm"]
             assert all(abs(a - b) < 0.1 for a, b in zip(sz, (40.0, 30.0, 20.0))), f"Unexpected size_mm: {sz}"
             assert abs(rep["stats"]["volume_cm3"] - 24.0) < 0.1
             assert abs(rep["stats"]["bed_contact_area_mm2"] - 1200.0) < 0.5
-        assert abs(r_viczx-sculpt["stats"]["part_mass_g"] - r_stl["stats"]["part_mass_g"]) < 1e-3
+        assert abs(r_viczx_sculpt["stats"]["part_mass_g"] - r_stl["stats"]["part_mass_g"]) < 1e-3
 
 
 @h.test_case(id="T4-08", tier=4, feature_id="#16", title="High-poly mesh (16k+ tris) DFM audit speed, heatmap & determinism", requires=("viczx_sculpt_print",))

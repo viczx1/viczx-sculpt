@@ -92,7 +92,7 @@ def run_dry_run_checks(all_tests: list[h.TestCase]) -> dict[str, Any]:
         if stl_name in expected_stl_valid:
             try:
                 info = h.inspect_stl(spath)
-                proc = h.run_viczx-sculpt(["eval", "--strict", "--json"], stdin_text=f'p = load("{spath}")\n')
+                proc = h.run_viczx_sculpt(["eval", "--strict", "--json"], stdin_text=f'p = load("{spath}")\n')
                 if stl_name == "non_manifold.stl":
                     if proc.returncode == 0:
                         errors.append("non_manifold.stl unexpectedly passed viczx-sculpt eval --strict")

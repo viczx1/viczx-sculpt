@@ -49,7 +49,7 @@ def extract_code(text: str) -> str:
     return text.strip()
 
 
-def run_viczx-sculpt(dialect: str, code: str, out_path: Path) -> Tuple[bool, str, float]:
+def run_viczx_sculpt(dialect: str, code: str, out_path: Path) -> Tuple[bool, str, float]:
     t0 = time.perf_counter()
     try:
         r = subprocess.run(
@@ -121,7 +121,7 @@ def run_one_trial(
             tot_tiktoken += count_toks(reply)
 
             code = extract_code(reply)
-            exec_ok, diag, exec_ms = run_viczx-sculpt(dialect, code, out_glb)
+            exec_ok, diag, exec_ms = run_viczx_sculpt(dialect, code, out_glb)
             vr = verify_mesh(out_glb, REF_DIR / f"{task.id}.glb", expected_bbox=task.expected_bbox) if exec_ok else None
             fail_cat = classify_viczx_sculpt_failure(exec_ok, diag, vr)
             last_failure = fail_cat

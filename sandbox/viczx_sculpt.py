@@ -8,9 +8,9 @@ Example (ChatGPT VM after uploading `viczx-sculpt-sandbox-linux-x86_64.zip`):
     import sys, zipfile
     zipfile.ZipFile("/mnt/data/viczx-sculpt-sandbox-linux-x86_64.zip").extractall("/tmp/viczx_sculpt_kit")
     sys.path.insert(0, "/tmp/viczx_sculpt_kit")
-    import viczx-sculpt
+    import viczx_sculpt
 
-    obs = viczx-sculpt.eval_pipe(
+    obs = viczx_sculpt.eval_pipe(
         "flange = box(4, 2, 0.4) | cut(cyl(0.5, 1))",
         out="/mnt/data/flange.glb",
         render="/mnt/data/flange.png",

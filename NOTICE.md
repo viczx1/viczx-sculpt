@@ -18,10 +18,23 @@ See `LICENSE`. All original copyright remains with its authors.
 - Release builds use full link-time optimisation.
 - Fixed a test that assumed a Unix `/tmp` folder and failed on Windows.
 
-## Changes (2026-12-14)
+## Changes in 0.5.0 (2026-12-14)
 
 - `blend` and `limb`: smooth organic skins from closed meshes and tapered chains.
 - `paint`: procedural textures shown in previews and baked into base colour, roughness/metallic and normal maps in `.glb`.
+- `rig`, `pose`, `anim`: bones with automatic skin weights, posing and keyframed rotations, exported as a glTF skin
+  with animations. Coarse meshes are sliced along the bones so they bend at the joints.
+- Language: list comprehensions over any list with tuple unpacking, `xs[i]` indexing (negative from the end), `len()`,
+  `[a, b] | union()`.
+- `plane()` and `sheet(..., t=0)`: single-sided open surfaces, exported double-sided, accepted by strict mode.
+- `hull()`, `offset2d()`, `gear(helix=)`, `text3d(font=)` (TrueType/OpenType through `ttf-parser`).
+- `camera()` and `light()` in scene `.glb` exports (KHR_lights_punctual; light strength in Blender units).
+- `.glb` import keeps UVs and base-colour images; `mat(image=)` applies an image texture.
+- `.dxf` export (three orthographic views); `--turntable N` renders; `--max-faces`, `--max-import-mb` and the
+  matching environment variables raise the size limits.
+- `allow(kind, part, other)` marks intended overlaps, gaps, thin parts and separate shells; three or more identical
+  shells in one part no longer warn; the contact check covers eight times as many pairs.
+- Booleans that would leave open edges are retried once in a mirrored frame (fixes wrong-nebula/sculta#161).
 
 The prebuilt WebAssembly module of the original is not included: it did not contain these changes.
 Rebuild it with `npm run build:wasm` (needs the wasm32 target) before publishing an npm package.

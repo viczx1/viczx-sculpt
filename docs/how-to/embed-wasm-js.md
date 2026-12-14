@@ -73,17 +73,17 @@ Import the `.wasm` asset using the `.wasm`-suffixed subpath (`viczx-sculpt-3d/vi
 
 ```js
 // Edge bundler (Vercel Edge / Netlify Edge / Fastly)
-import viczx-sculptWasm from "viczx-sculpt-3d/viczx-sculpt.wasm";
+import viczxSculptWasm from "viczx-sculpt-3d/viczx-sculpt.wasm";
 import { exportMesh } from "viczx-sculpt-3d";
 
-const glb = await exportMesh("a = box(1, 1, 1)", "glb", { wasm: viczx-sculptWasm, strict: true });
+const glb = await exportMesh("a = box(1, 1, 1)", "glb", { wasm: viczxSculptWasm, strict: true });
 ```
 
 ```js
 // Browser / Web Worker (uses WebAssembly.instantiateStreaming when content-type is application/wasm)
-import { loadviczx-sculpt } from "viczx-sculpt-3d/edge";
+import { loadViczxSculpt } from "viczx-sculpt-3d/edge";
 
-const engine = await loadviczx-sculpt(fetch("/viczx-sculpt.wasm"));
+const engine = await loadViczxSculpt(fetch("/viczx-sculpt.wasm"));
 const session = engine.createSession();
 try {
   session.eval("part = box(2, 2, 1) | bevel(vertical, 0.2)", { strict: true });
@@ -95,13 +95,13 @@ try {
 
 ## Run multi-step edits with a stateful `ViczxSculptSession`
 
-When your application applies iterative edits, maintains named checkpoints, or exports multi-part glTF scene graphs, load the WASM engine once with `loadviczx-sculpt()` and create a `ViczxSculptSession`:
+When your application applies iterative edits, maintains named checkpoints, or exports multi-part glTF scene graphs, load the WASM engine once with `loadViczxSculpt()` and create a `ViczxSculptSession`:
 
 ```js
 import { writeFile } from "node:fs/promises";
-import { loadviczx-sculpt } from "viczx-sculpt-3d";
+import { loadViczxSculpt } from "viczx-sculpt-3d";
 
-const engine = await loadviczx-sculpt();
+const engine = await loadViczxSculpt();
 const session = engine.createSession();
 
 try {
@@ -128,7 +128,7 @@ try {
 }
 ```
 
-Always call `session.free()` inside a `finally` block to release memory allocated inside the WebAssembly instance. Pass `{ fresh: true }` to `loadviczx-sculpt(source, { fresh: true })` if you need an isolated `WebAssembly.Instance` rather than the cached instance.
+Always call `session.free()` inside a `finally` block to release memory allocated inside the WebAssembly instance. Pass `{ fresh: true }` to `loadViczxSculpt(source, { fresh: true })` if you need an isolated `WebAssembly.Instance` rather than the cached instance.
 
 ## Query the compiled spec and GBNF grammar at runtime
 

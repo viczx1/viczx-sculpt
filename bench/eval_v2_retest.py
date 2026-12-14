@@ -21,7 +21,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Dict, List
 
-from eval_ablation import VICZX_SCULPT_BIN, classify_viczx_sculpt_failure, extract_code, get_system_prompt, run_viczx-sculpt
+from eval_ablation import VICZX_SCULPT_BIN, classify_viczx_sculpt_failure, extract_code, get_system_prompt, run_viczx_sculpt
 from eval_baseline import count_toks, load_api_key
 from eval_matrix import SUITE_6, call_openrouter_level
 from tasks import REF_DIR, TASK_BY_ID
@@ -66,7 +66,7 @@ def run_one(api_key: str, model: str, task_id: str) -> Dict[str, Any]:
             last_code = code
 
             out_glb = Path(td) / f"{task_id}_t{turn}.glb"
-            ok_exec, out_text, exec_ms = run_viczx-sculpt("pipe", code, out_glb)
+            ok_exec, out_text, exec_ms = run_viczx_sculpt("pipe", code, out_glb)
             total_exec_ms += exec_ms
 
             if ok_exec and out_glb.exists():

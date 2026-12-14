@@ -4,9 +4,9 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync, readFileSync, statSy
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { loadviczx-sculpt, evalPipe, exportMesh, renderPng, drawSvg, getSpec, getSpecTopic } from "../lib/index.mjs";
+import { loadViczxSculpt, evalPipe, exportMesh, renderPng, drawSvg, getSpec, getSpecTopic } from "../lib/index.mjs";
 import {
-  loadviczx-sculpt as loadEdgeviczx-sculpt,
+  loadViczxSculpt as loadEdgeViczxSculpt,
   evalPipe as evalEdgePipe,
   exportMesh as exportEdgeMesh,
   renderPng as renderEdgePng,
@@ -85,7 +85,7 @@ section(flange, 0.0)
   assert.ok(svg.includes("<svg") && svg.includes("VICZX_SCULPT"), "valid SVG blueprint");
 
   // Stateful session + tx checkpoint/rollback
-  const engine = await loadviczx-sculpt();
+  const engine = await loadViczxSculpt();
   const s = engine.createSession();
   s.eval("a = box(2, 2, 2)", { strict: true });
   assert.ok(s.tx("checkpoint", "v1").includes("OK checkpoint"));
@@ -100,7 +100,7 @@ section(flange, 0.0)
   assert.throws(() => s.exportSceneBytes("blend"), (error) => {
     const [message, supported] = error.message.split("(supported: ");
     assert.match(message, /unsupported scene export extension '\.blend'/);
-    assert.equal(supported, ".glb, .obj, .stl, .3mf, .step, .stp, .png, .svg)");
+    assert.equal(supported, ".glb, .obj, .stl, .3mf, .step, .stp, .png, .svg, .dxf)");
     return true;
   });
   assert.ok(s.tx("rollback", "v1").includes("parts=1"));
@@ -146,10 +146,10 @@ section(flange, 0.0)
 
   const wasmBytes = readFileSync(join(ROOT, "wasm", "viczx-sculpt.wasm"));
   const wasmModule = new WebAssembly.Module(wasmBytes);
-  const edgeEngine1 = await loadEdgeviczx-sculpt(wasmModule);
-  const edgeEngine2 = await loadEdgeviczx-sculpt(wasmModule);
+  const edgeEngine1 = await loadEdgeViczxSculpt(wasmModule);
+  const edgeEngine2 = await loadEdgeViczxSculpt(wasmModule);
   assert.equal(edgeEngine1, edgeEngine2, "WebAssembly.Module engine is cached");
-  const edgeFresh = await loadEdgeviczx-sculpt(wasmModule, { fresh: true });
+  const edgeFresh = await loadEdgeViczxSculpt(wasmModule, { fresh: true });
   assert.notEqual(edgeFresh, edgeEngine1, "{ fresh: true } allocates a distinct WASM instance");
 
   const edgeObs = await evalEdgePipe(flangeCode, { wasm: wasmModule, strict: true });
@@ -182,21 +182,21 @@ section(flange, 0.0)
   // Browser Response + WebAssembly.Instance loading paths
   for (const contentType of ["application/wasm", "application/wasm; charset=utf-8", "Application/Wasm"]) {
     const response = new Response(wasmBytes, { headers: { "content-type": contentType } });
-    const resEngine = await loadEdgeviczx-sculpt(response, { fresh: true });
+    const resEngine = await loadEdgeViczxSculpt(response, { fresh: true });
     const rs = resEngine.createSession();
     assert.equal(rs.eval("a = box(1,1,1)", { strict: true }).ok, true, contentType);
     rs.free();
   }
 
   const rawInstance = new WebAssembly.Instance(wasmModule, {});
-  const instEngine = await loadviczx-sculpt(rawInstance, { fresh: true });
+  const instEngine = await loadViczxSculpt(rawInstance, { fresh: true });
   const is = instEngine.createSession();
   assert.equal(is.eval("a = cyl(0.5, 2)", { strict: true }).ok, true);
   is.free();
 
   // Trap recovery: WebAssembly.RuntimeError evicts cached engine cleanly
   const trapMod = new WebAssembly.Module(wasmBytes);
-  const cachedBeforeTrap = await loadEdgeviczx-sculpt(trapMod);
+  const cachedBeforeTrap = await loadEdgeViczxSculpt(trapMod);
   cachedBeforeTrap.exports = {
     ...cachedBeforeTrap.exports,
     viczx_sculpt_spec() {
@@ -204,7 +204,7 @@ section(flange, 0.0)
     },
   };
   assert.throws(() => cachedBeforeTrap.spec(), WebAssembly.RuntimeError);
-  const recoveredEngine = await loadEdgeviczx-sculpt(trapMod);
+  const recoveredEngine = await loadEdgeViczxSculpt(trapMod);
   assert.notEqual(recoveredEngine, cachedBeforeTrap, "trapped WASM engine is evicted from cache");
   assert.ok(recoveredEngine.spec().includes("viczx-sculpt-Pipe"));
   console.log("PASS 2/5: Edge / Cloudflare Workers / Browser API (WebAssembly.Module, Response, trap recovery, zero node:*)");
@@ -455,9 +455,9 @@ section(flange, 0.0)
   // 3. Test every recipe inside SKILL.md via npm WASM CLI + verify packaged docs/llms.txt links (#102, #103)
   const skillMd = readFileSync(join(ROOT, "SKILL.md"), "utf-8");
   const recipes = [...skillMd.matchAll(/```viczx-sculpt\r?\n([\s\S]*?)\r?\n```/g)].map((m) => m[1]);
-  assert.equal(recipes.length, 5, "SKILL.md has 5 recipes");
+  assert.equal(recipes.length, 7, "SKILL.md has 7 recipes");
   const docsReadme = readFileSync(join(ROOT, "docs", "README.md"), "utf-8");
-  assert.ok(docsReadme.includes("five smoke-tested `viczx-sculpt-Pipe` recipes"), "docs/README.md recipe count matches SKILL.md");
+  assert.ok(docsReadme.includes("seven smoke-tested `viczx-sculpt-Pipe` recipes"), "docs/README.md recipe count matches SKILL.md");
   const pkgJson = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf-8"));
   assert.ok(pkgJson.files.includes("docs/"), "package.json files must include docs/ so llms.txt links resolve");
   const llmsTxt = readFileSync(join(ROOT, "llms.txt"), "utf-8");

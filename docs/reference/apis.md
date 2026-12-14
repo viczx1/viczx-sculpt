@@ -40,7 +40,7 @@ Zero runtime dependencies and zero top-level `node:*` imports.
 
 | Function | Signature | Return type |
 | --- | --- | --- |
-| `loadviczx-sculpt` | `loadviczx-sculpt(wasmSource?: WasmSource, opts?: Loadviczx-sculptOptions)` | `Promise<ViczxSculptEngine>` |
+| `loadViczxSculpt` | `loadViczxSculpt(wasmSource?: WasmSource, opts?: LoadViczxSculptOptions)` | `Promise<ViczxSculptEngine>` |
 | `evalPipe` | `evalPipe(code: string, opts?: EvalOptions)` | `Promise<ViczxSculptObservation>` |
 | `exportMesh` | `exportMesh(code: string, format?: "glb" \| "step" \| "stp" \| "3mf" \| "stl" \| "obj" \| "svg" \| "png", opts?: ExportOptions)` | `Promise<Uint8Array>` |
 | `renderPng` | `renderPng(code: string, size?: number, opts?: ExportOptions)` | `Promise<Uint8Array>` |
@@ -51,7 +51,7 @@ Zero runtime dependencies and zero top-level `node:*` imports.
 ### Exported TypeScript types (`lib/index.d.ts`)
 
 - `WasmSource`: `WebAssembly.Module | WebAssembly.Instance | ViczxSculptEngine | ArrayBuffer | ArrayBufferView | Response | URL | string` (or a `Promise` resolving to any of those).
-- `Loadviczx-sculptOptions`: `{ fresh?: boolean }` (`fresh: true` creates a new `WebAssembly.Instance` instead of reusing the cached engine).
+- `LoadViczxSculptOptions`: `{ fresh?: boolean }` (`fresh: true` creates a new `WebAssembly.Instance` instead of reusing the cached engine).
 - `SessionEvalOptions`: `{ dialect?: ViczxSculptDialect; strict?: boolean; unit?: ViczxSculptUnit | string }` (`strict` defaults to `true`, `dialect` defaults to `"pipe"`).
 - `EvalOptions extends SessionEvalOptions`: adds `{ wasm?: WasmSource }`.
 - `ExportOptions extends EvalOptions`: adds `{ part?: string; size?: number }`.

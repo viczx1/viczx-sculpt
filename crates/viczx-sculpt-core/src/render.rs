@@ -750,7 +750,10 @@ impl Framebuffer {
 }
 
 /// Crisp feature edges (dihedral > 22 deg or boundary) and smooth manifold edges with their two face normals.
-fn collect_blueprint_edges(mesh: &PolyMesh) -> (Vec<(Vec3, Vec3)>, Vec<(Vec3, Vec3, Vec3, Vec3)>) {
+/// Feature edges, and (edge, edge-face normals) pairs for silhouette tests.
+type BlueprintEdges = (Vec<(Vec3, Vec3)>, Vec<(Vec3, Vec3, Vec3, Vec3)>);
+
+fn collect_blueprint_edges(mesh: &PolyMesh) -> BlueprintEdges {
     // Collect crisp feature edges in deterministic lexicographic order (dihedral > 22 deg or boundary)
     let face_normals: Vec<Vec3> = (0..mesh.faces.len()).map(|fi| mesh.face_normal(fi)).collect();
     let mut edge_runs: Vec<(u64, u32)> = Vec::with_capacity(mesh.faces.len() * 4);

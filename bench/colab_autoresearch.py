@@ -90,7 +90,7 @@ def cargo_env() -> Dict[str, str]:
     return env
 
 
-def build_viczx-sculpt() -> Tuple[bool, str]:
+def build_viczx_sculpt() -> Tuple[bool, str]:
     p = subprocess.run(
         ["cargo", "build", "--release", "-p", "viczx-sculpt-cli"],
         cwd=str(ROOT),
@@ -1399,7 +1399,7 @@ def main() -> None:
     print(f"  CPUs={os.cpu_count()} | uv_plateau={args.uv_plateau} | remesh_plateau={args.remesh_plateau} | max_min={args.max_minutes}", flush=True)
     print("==================================================================", flush=True)
 
-    ok_b, msg_b = build_viczx-sculpt()
+    ok_b, msg_b = build_viczx_sculpt()
     if not ok_b:
         raise SystemExit(f"Initial build failed:\n{msg_b}")
 
@@ -1446,7 +1446,7 @@ def main() -> None:
         backup = uv_path.read_text()
         t0 = time.perf_counter()
         uv_path.write_text(new_src)
-        ok_c, err_c = build_viczx-sculpt()
+        ok_c, err_c = build_viczx_sculpt()
         kept = False
         reason = ""
         res: Dict[str, Any] = {}
@@ -1569,7 +1569,7 @@ def main() -> None:
         backup = rm_path.read_text()
         t0 = time.perf_counter()
         rm_path.write_text(new_src)
-        ok_c, err_c = build_viczx-sculpt()
+        ok_c, err_c = build_viczx_sculpt()
         kept = False
         reason = ""
         res: Dict[str, Any] = {}

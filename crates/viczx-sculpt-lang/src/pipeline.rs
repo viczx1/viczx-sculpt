@@ -523,7 +523,7 @@ fn max_call_positional(name: &str) -> Option<usize> {
 }
 
 /// `[(name, (hx,hy,hz), (tx,ty,tz), parent), ...]` -> rig bone specs.
-fn parse_bone_specs(v: &Val, ctx: &str) -> Result<Vec<(String, [f64; 3], [f64; 3], String)>, String> {
+fn parse_bone_specs(v: &Val, ctx: &str) -> Result<Vec<viczx_sculpt_core::rig::BoneSpec>, String> {
     let Val::List(items) = v else {
         return Err(format!("{ctx}: expected a list of (name, head, tail, parent) tuples"));
     };
@@ -822,7 +822,7 @@ fn is_boolean_op(name: &str) -> bool {
 /// Gather every mesh in a value that may be a mesh or a (nested) list of meshes.
 fn collect_meshes(v: &Val, out: &mut Vec<Arc<PolyMesh>>, ctx: &str) -> Result<(), String> {
     match v {
-        Val::Mesh(m) => out.push(m.clone()),
+        Val::Mesh(m) => out.push(Arc::clone(m)),
         Val::List(items) => {
             for item in items {
                 collect_meshes(item, out, ctx)?;
@@ -892,7 +892,7 @@ fn paint_mesh(mesh: &mut PolyMesh, pos: &[Val], kw: &HashMap<String, Val>, ctx: 
             .collect::<Result<_, _>>()?;
     }
     if let Some(v) = num("scale")? {
-        if !(v > 0.0) {
+        if v.is_nan() || v <= 0.0 {
             return Err(format!("{ctx}: scale must be positive"));
         }
         tex.scale = v;
@@ -1650,14 +1650,13 @@ impl<'a> Parser<'a> {
         let prev_vars: Vec<(String, Option<Val>)> = names.iter().map(|n| (n.clone(), self.vars.get(n).cloned())).collect();
         let eval_res: Result<Vec<Val>, String> = (|| {
             let mut out = Vec::with_capacity(count);
-            for idx in 0..count {
+            for item in &items {
                 self.comp_steps += 1;
                 if self.comp_steps > MAX_TOTAL_COMP_STEPS {
                     return Err(format!(
                         "{ctx}: total list comprehension iterations exceed limit ({MAX_TOTAL_COMP_STEPS})"
                     ));
                 }
-                let item = &items[idx];
                 if names.len() == 1 {
                     self.vars.insert(names[0].clone(), item.clone());
                 } else {
@@ -2094,7 +2093,7 @@ impl<'a> Parser<'a> {
                 if !(fov > 0.0 && fov < 180.0) {
                     return Err(format!("{ctx}: fov must be in (0, 180) degrees"));
                 }
-                self.scene.camera = Some(viczx_sculpt_core::scene::SceneCamera { at, look, fov_deg: fov });
+                self.scene.camera = Some(Box::new(viczx_sculpt_core::scene::SceneCamera { at, look, fov_deg: fov }));
                 return Ok(Val::Bool(true));
             }
             "light" => {
@@ -2114,7 +2113,9 @@ impl<'a> Parser<'a> {
                 let at = vec_kw("at", [0.0, 0.0, 5.0])?;
                 let look = vec_kw("look", [0.0, 0.0, 0.0])?;
                 let color = vec_kw("color", [1.0, 1.0, 1.0])?;
-                let intensity = kw.get("intensity").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(1.0).max(0.0);
+                // Blender units: sun strength, point/spot watts; export converts to glTF lux/candela
+                let default_intensity = if kind == "sun" { 3.0 } else { 500.0 };
+                let intensity = kw.get("intensity").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(default_intensity).max(0.0);
                 let angle_deg = kw.get("angle").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(45.0);
                 self.scene.lights.push(viczx_sculpt_core::scene::SceneLight {
                     kind: kind.to_string(),

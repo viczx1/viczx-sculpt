@@ -18,7 +18,7 @@
 - [crates/viczx-sculpt-wasm](crates/viczx-sculpt-wasm): Zero-dependency WebAssembly core (`wasm/viczx-sculpt.wasm`, powers `viczx-sculpt` on npm)
 - [lib/edge.mjs](lib/edge.mjs): Pure Web-standard WASM API with zero `node:*` imports and automatic trap-recovery eviction (browsers, Vercel/Netlify Edge, Deno Deploy, Supabase Edge Functions, Fastly Compute)
 - [lib/workerd.mjs](lib/workerd.mjs): Zero-boilerplate Cloudflare Workers entry (`workerd` condition, statically imports `../wasm/viczx-sculpt.wasm`)
-- [sandbox/viczx-sculpt.py](sandbox/viczx-sculpt.py): Zero-dependency Python wrapper for air-gapped sandboxes (ChatGPT VM / Code Interpreter, AWS Lambda Python layers, Colab, Modal); auto-handles `noexec` mounts
+- [sandbox/viczx_sculpt.py](sandbox/viczx_sculpt.py): Zero-dependency Python wrapper for air-gapped sandboxes (ChatGPT VM / Code Interpreter, AWS Lambda Python layers, Colab, Modal); auto-handles `noexec` mounts
 - [docs/README.md](docs/README.md): Diataxis onboarding hub ([tutorial](docs/tutorials/first-part.md), [how-to guides](docs/how-to/embed-wasm-js.md), [CLI/API/format references](docs/reference/apis.md), [why viczx-sculpt & architecture](docs/explanation/architecture.md))
 - [docs/VERIFICATION_REPORT.md](docs/VERIFICATION_REPORT.md): Independent geometric, slicer, Blender import, fuzz, and MCP verification
 - [docs/EXTENDED_BENCHMARK_REPORT.md](docs/EXTENDED_BENCHMARK_REPORT.md): Full 12-model / 9-lab cross-lab & reasoning-effort scaling study
@@ -74,10 +74,10 @@ cargo build --release
 
 ## Supported Runtimes & Deployment Targets
 
-- **Edge & Browsers (zero `node:*` imports):** Cloudflare Workers (zero boilerplate — `workerd` condition auto-imports `viczx-sculpt.wasm` via `lib/workerd.mjs`), Vercel Edge / Netlify Edge / Fastly (`import wasm from "viczx-sculpt-3d/viczx-sculpt.wasm"; await exportMesh(code, "glb", { wasm })`), Deno Deploy, Supabase Edge Functions, and browsers/Web Workers (`loadviczx-sculpt(fetch("/viczx-sculpt.wasm"))`).
-- **Cloud & Serverless:** AWS Lambda (`x86_64` & `aarch64` via `viczx-sculpt` Node runtime, static `musl` binary, or Lambda Layer with `sandbox/viczx-sculpt.py`), AWS ECS/Fargate/App Runner, Cloudflare Containers, Google Cloud Run, Fly.io, Azure Container Apps, Railway, Render (via `< 5 MB` `FROM scratch` `Dockerfile`).
+- **Edge & Browsers (zero `node:*` imports):** Cloudflare Workers (zero boilerplate — `workerd` condition auto-imports `viczx-sculpt.wasm` via `lib/workerd.mjs`), Vercel Edge / Netlify Edge / Fastly (`import wasm from "viczx-sculpt-3d/viczx-sculpt.wasm"; await exportMesh(code, "glb", { wasm })`), Deno Deploy, Supabase Edge Functions, and browsers/Web Workers (`loadViczxSculpt(fetch("/viczx-sculpt.wasm"))`).
+- **Cloud & Serverless:** AWS Lambda (`x86_64` & `aarch64` via `viczx-sculpt` Node runtime, static `musl` binary, or Lambda Layer with `sandbox/viczx_sculpt.py`), AWS ECS/Fargate/App Runner, Cloudflare Containers, Google Cloud Run, Fly.io, Azure Container Apps, Railway, Render (via `< 5 MB` `FROM scratch` `Dockerfile`).
 - **Agent VMs & Notebooks:** `boat.dev`, Modal, E2B, Daytona, Google Colab, Kaggle, Codespaces (`npx -y viczx-sculpt-3d` or native binary).
-- **No-Network Sandboxes (ChatGPT VM / Custom GPTs, air-gapped containers):** Upload `viczx-sculpt-sandbox-linux-x86_64.zip` from GitHub Releases (static `x86_64-unknown-linux-musl` `viczx-sculpt` binary + `sandbox/viczx-sculpt.py` + `SKILL.md`).
+- **No-Network Sandboxes (ChatGPT VM / Custom GPTs, air-gapped containers):** Upload `viczx-sculpt-sandbox-linux-x86_64.zip` from GitHub Releases (static `x86_64-unknown-linux-musl` `viczx-sculpt` binary + `sandbox/viczx_sculpt.py` + `SKILL.md`).
 
 ## MCP Tools (`viczx-sculpt-mcp`, 721 o200k tokens total)
 

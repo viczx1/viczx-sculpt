@@ -24,7 +24,7 @@ BLENDER = os.environ.get("BLENDER_BIN", "/Applications/Blender.app/Contents/MacO
 ENC = tiktoken.get_encoding("o200k_base")
 
 
-def run_viczx-sculpt(code: str, out_glb: Path | None = None, scene: bool = False):
+def run_viczx_sculpt(code: str, out_glb: Path | None = None, scene: bool = False):
     cmd = [VICZX_SCULPT, "eval", "--strict"]
     if scene:
         cmd.append("--scene")
@@ -70,8 +70,8 @@ def check_1_mcp_budget():
 def check_2_smooth_normals(td: Path):
     p_flat = td / "cyl_flat.glb"
     p_smooth = td / "cyl_smooth.glb"
-    run_viczx-sculpt("c = cyl(1.0, 2.0, segs=32) | flat()", p_flat)
-    run_viczx-sculpt("c = cyl(1.0, 2.0, segs=32) | smooth(35, weighted=true)", p_smooth)
+    run_viczx_sculpt("c = cyl(1.0, 2.0, segs=32) | flat()", p_flat)
+    run_viczx_sculpt("c = cyl(1.0, 2.0, segs=32) | smooth(35, weighted=true)", p_smooth)
     mf = load_mesh(p_flat, merge=False)
     ms = load_mesh(p_smooth, merge=False)
     # Welded smooth cylinder should have fewer vertices than fully unindexed flat cylinder
@@ -98,7 +98,7 @@ desk = box(2.0, 1.0, 0.8, z0=0) | mat("wood", color=(0.55, 0.36, 0.22), metallic
 monitor = box(0.7, 0.08, 0.45) | on(desk) | move(0, 0.2, 0.05) | mat("matte_black", color=(0.1, 0.1, 0.12), metallic=0.2, roughness=0.5)
 lamp = cyl(0.12, 0.4, segs=24) | on(desk) | move(0.65, 0.15, 0) | mat("brass", color=(0.85, 0.7, 0.3), metallic=0.9, roughness=0.25)
 """
-    run_viczx-sculpt(code, p_scene, scene=True)
+    run_viczx_sculpt(code, p_scene, scene=True)
     py = f"""
 import bpy
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -117,7 +117,7 @@ def check_4_solidify(td: Path):
 lshape = extrude2d([(0,0), (3,0), (3,1), (1,1), (1,3), (0,3)], 0.0, 1.2)
   | solidify(0.16, offset=-1.0, open_top=true)
 """
-    out, ms = run_viczx-sculpt(code, p)
+    out, ms = run_viczx_sculpt(code, p)
     m = load_mesh(p)
     assert m.is_watertight and "WT=ok" in out and "NM=0" in out, out
     print(f"PASS 4/8 [True Normal-Offset Solidify]: concave L-shape hollow shell WT=ok NM=0 vol={abs(m.volume):.3f} ({ms:.1f}ms)")
@@ -135,7 +135,7 @@ def check_5_deformers_vs_blender(td: Path):
     viczx_sculpt_vols = {}
     for name, code in cases:
         p = td / f"def_{name}.glb"
-        out, ms = run_viczx-sculpt(code, p)
+        out, ms = run_viczx_sculpt(code, p)
         m = load_mesh(p)
         assert m.is_watertight and "WT=ok" in out and "NM=0" in out, f"{name} failed: {out}"
         viczx_sculpt_vols[name] = (abs(m.volume), ms, tuple(round(x, 3) for x in m.extents))
@@ -175,7 +175,7 @@ plan = extrude2d(
   holes=[[(1,1), (2.5,1), (2.5,3), (1,3)], [(3.5,1), (5,1), (5,3), (3.5,3)]]
 )
 """
-    out_h, ms_h = run_viczx-sculpt(code_h, p_holes)
+    out_h, ms_h = run_viczx_sculpt(code_h, p_holes)
     mh = load_mesh(p_holes)
     # Exact analytical volume = (6*4 - 1.5*2 - 1.5*2) * 0.5 = (24 - 6) * 0.5 = 9.0
     assert mh.is_watertight and abs(abs(mh.volume) - 9.0) < 1e-3, f"holes vol={mh.volume}"
@@ -186,7 +186,7 @@ plan = extrude2d(
 rail = nurbs([(0,0,0), (0,0,1.2), (1.0,0.6,2.2), (2.2,0.0,2.8)], degree=3, segs=28)
 arch = sweep([(-0.2,-0.15), (0.2,-0.15), (0.2,0.15), (-0.2,0.15)], rail, scale_end=0.45, twist=120)
 """
-    out_s, ms_s = run_viczx-sculpt(code_s, p_sweep)
+    out_s, ms_s = run_viczx_sculpt(code_s, p_sweep)
     msw = load_mesh(p_sweep)
     assert msw.is_watertight and "WT=ok" in out_s and "NM=0" in out_s
     print(f"PASS 6/8 [2D Holes + NURBS Taper/Twist Sweep]: holes vol={abs(mh.volume):.3f} (exact 9.000, {ms_h:.1f}ms) | NURBS sweep WT=ok ({ms_s:.1f}ms)")
@@ -205,7 +205,7 @@ def check_7_uv_benchmark(td: Path):
     print("\n--- CHECK 7/8 [LSCM UV UNWRAP + MAXRECTS PACKING BENCHMARK] ---")
     for name, code in uv_cases:
         p = td / f"uv_{name}.glb"
-        out, ms = run_viczx-sculpt(code, p)
+        out, ms = run_viczx_sculpt(code, p)
         m_stat = re.search(r"uv: charts=(\d+) util=([\d.]+)% stretch=([\d.]+) inv=(\d+)", out)
         assert m_stat, f"Missing UV note in output: {out}"
         charts, util, stretch, inv = int(m_stat.group(1)), float(m_stat.group(2)), float(m_stat.group(3)), int(m_stat.group(4))
@@ -233,13 +233,13 @@ def check_7_uv_benchmark(td: Path):
 def check_8_remesh_and_bisect(td: Path):
     # Remesh an overlapping union without boolean -> watertight quad-dominant solid!
     p_rem = td / "remesh.glb"
-    out_r, ms_r = run_viczx-sculpt("a = box(1.6, 1.6, 1.6) | add(sphere(1.05)) | remesh(0.12)", p_rem)
+    out_r, ms_r = run_viczx_sculpt("a = box(1.6, 1.6, 1.6) | add(sphere(1.05)) | remesh(0.12)", p_rem)
     mr = load_mesh(p_rem)
     assert mr.is_watertight and "WT=ok" in out_r and "NM=0" in out_r, out_r
 
     # Bisect sphere at Z=0 -> exact hemisphere!
     p_bi = td / "bisect.glb"
-    out_b, ms_b = run_viczx-sculpt("s = sphere(1.0) | bisect((0,0,1), 0.0)", p_bi)
+    out_b, ms_b = run_viczx_sculpt("s = sphere(1.0) | bisect((0,0,1), 0.0)", p_bi)
     mb = load_mesh(p_bi)
     expected_hemi = 0.5 * (4.0 / 3.0 * math.pi)
     err_pct = abs(abs(mb.volume) - expected_hemi) / expected_hemi * 100.0

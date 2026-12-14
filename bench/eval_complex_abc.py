@@ -62,7 +62,7 @@ class ComplexTask:
     title: str
     complexity_tags: List[str]
     prompt: str
-    ref_viczx-sculpt: str
+    ref_viczx_sculpt: str
     expected_bbox: Tuple[Tuple[float, float, float], Tuple[float, float, float]]
     iou_threshold: float = 0.85
 
@@ -91,7 +91,7 @@ COMPLEX_TASKS: List[ComplexTask] = [
             "- Cut 4 vertical corner mounting through-holes: radius 0.16 m each, at (X=±1.55, Y=±0.80), passing completely through Z.\n"
             "- Final mesh must be a single watertight manifold solid."
         ),
-        ref_viczx-sculpt="""manifold = box(4.0, 2.4, 1.6, z0=0)
+        ref_viczx_sculpt="""manifold = box(4.0, 2.4, 1.6, z0=0)
   | bevel(vertical, 0.25, segs=3)
   | cut(cyl(0.35, 5.0, axis=x), at=(0, 0, 0.80))
   | cut(cyl(0.28, 2.4), at=[(-1.1, 0, 0.80), (0.0, 0, 0.80), (1.1, 0, 0.80)])
@@ -112,7 +112,7 @@ COMPLEX_TASKS: List[ComplexTask] = [
             "- Continuous central hollow through-passage from Z=0 to Z=2.0: tapered conical inner bore (bottom radius 0.72 m at Z=0.0, top radius 0.42 m at Z=2.0) cleanly piercing both flanges and the central cone.\n"
             "- Final mesh must be a single watertight manifold solid."
         ),
-        ref_viczx-sculpt="""_bot_flange = cyl(1.40, 0.20, segs=48, z0=0.0)
+        ref_viczx_sculpt="""_bot_flange = cyl(1.40, 0.20, segs=48, z0=0.0)
 _body_cone = cone(0.90, 0.58, 1.64, segs=48, z0=0.18)
 _top_flange = cyl(0.95, 0.20, segs=48, z0=1.80)
 _inner_bore = cone(0.75, 0.39, 2.40, segs=48, z0=-0.20)
@@ -139,7 +139,7 @@ reducer = _bot_flange
             "- Cut 1 circular side cable-gland through-hole along the X-axis (radius 0.32 m, centered at Y=0.0, Z=0.85) cleanly through the -X side wall only (X from -2.6 to -1.7).\n"
             "- Final mesh must be a single watertight manifold solid."
         ),
-        ref_viczx-sculpt="""housing = box(4.4, 3.0, 1.6, z0=0)
+        ref_viczx_sculpt="""housing = box(4.4, 3.0, 1.6, z0=0)
   | bevel(vertical, 0.30, segs=3)
   | shell(0.18, open_top=true)
   | add(cyl(0.24, 0.80, segs=24), at=[(-1.60, -0.90, 0.56), (-1.60, 0.90, 0.56), (1.60, -0.90, 0.56), (1.60, 0.90, 0.56)])
@@ -161,7 +161,7 @@ reducer = _bot_flange
             "- Helical screw thread on top of the shank: minor radius 0.32 m, major radius 0.42 m, pitch 0.16 m, 6 full turns (total thread height 0.96 m), starting at Z=1.10 up to Z=2.06.\n"
             "- Final mesh must be a single watertight manifold solid."
         ),
-        ref_viczx-sculpt="""_head = cyl(0.80, 0.45, segs=6, z0=0.0)
+        ref_viczx_sculpt="""_head = cyl(0.80, 0.45, segs=6, z0=0.0)
 _collar = cyl(0.92, 0.12, segs=48, z0=0.43)
 _shank = cyl(0.40, 0.60, segs=36, z0=0.53)
 _th = thread(0.32, 0.42, 0.16, 6) | align_z0(1.10)
@@ -182,7 +182,7 @@ bolt = _head | add(_collar) | add(_shank) | add(_th)
             "- Add 2 continuous roadway parapet walls along the top edges of the deck: each 9.0 m (X) x 0.22 m (Y) x 0.45 m (Z), starting at Z=2.38 (reaching Z=2.83), centered at Y=-1.09 and Y=+1.09.\n"
             "- Final mesh must be a single watertight manifold solid."
         ),
-        ref_viczx-sculpt="""viaduct = box(9.0, 2.4, 2.4, z0=0.0)
+        ref_viczx_sculpt="""viaduct = box(9.0, 2.4, 2.4, z0=0.0)
   | cut(box(1.8, 3.2, 1.2), at=[(-2.8, 0, 0.40), (0.0, 0, 0.40), (2.8, 0, 0.40)])
   | cut(cyl(0.90, 3.2, segs=36, axis=y), at=[(-2.8, 0, 1.00), (0.0, 0, 1.00), (2.8, 0, 1.00)])
   | add(box(9.0, 0.22, 0.45), at=[(0.0, -1.09, 2.605), (0.0, 1.09, 2.605)])
@@ -332,7 +332,7 @@ def build_refs():
         t0 = time.perf_counter()
         res = subprocess.run(
             [str(VICZX_SCULPT_BIN), "eval", "--strict", "--out", str(glb), "--render", str(png)],
-            input=t.ref_viczx-sculpt,
+            input=t.ref_viczx_sculpt,
             text=True,
             capture_output=True,
             timeout=30,

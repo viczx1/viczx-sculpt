@@ -204,7 +204,7 @@ class FileTransaction:
 # Build, Test & Perf Bench Runners
 # ---------------------------------------------------------------------------
 
-def build_viczx-sculpt(include_mcp: bool = False) -> Tuple[bool, str]:
+def build_viczx_sculpt(include_mcp: bool = False) -> Tuple[bool, str]:
     pkgs = ["-p", "viczx-sculpt-cli"]
     if include_mcp:
         pkgs.extend(["-p", "viczx-sculpt-mcp"])
@@ -1426,7 +1426,7 @@ def eval_track3_online_1shot(api_key: str, model: str, max_tasks: int = 5) -> Tu
             ref_glb = tdp / f"{task.id}_ref.glb"
             r_ref = subprocess.run(
                 [str(VICZX_SCULPT_BIN), "eval", "--strict", "--out", str(ref_glb)],
-                input=task.ref_viczx-sculpt,
+                input=task.ref_viczx_sculpt,
                 text=True,
                 capture_output=True,
                 timeout=30,
@@ -1945,7 +1945,7 @@ def run_track1(
         reason = ""
         with FileTransaction([target_path]) as tx:
             target_path.write_text(new_src)
-            ok_b, err_b = build_viczx-sculpt()
+            ok_b, err_b = build_viczx_sculpt()
             if not ok_b:
                 reason = f"compile err: {(err_b.splitlines()[-1] if err_b else 'build failed')[:100]}"
             else:
@@ -2148,7 +2148,7 @@ def run_track2(
             if new_src:
                 with FileTransaction([target_path]) as tx:
                     target_path.write_text(new_src)
-                    ok_b, err_b = build_viczx-sculpt()
+                    ok_b, err_b = build_viczx_sculpt()
                     if not ok_b:
                         reason = f"compile err: {(err_b.splitlines()[-1] if err_b else 'err')[:95]}"
                     else:
@@ -2353,7 +2353,7 @@ def run_track3(
         reason = ""
         with FileTransaction([target_path]) as tx:
             target_path.write_text(new_src)
-            ok_b, err_b = build_viczx-sculpt()
+            ok_b, err_b = build_viczx_sculpt()
             if not ok_b:
                 reason = f"compile err: {(err_b.splitlines()[-1] if err_b else 'err')[:95]}"
             else:
@@ -2531,7 +2531,7 @@ def main() -> None:
 
     # Initial release build
     print("\n[BUILD] Building release `viczx-sculpt-cli`...", flush=True)
-    ok_b, err_b = build_viczx-sculpt(include_mcp=False)
+    ok_b, err_b = build_viczx_sculpt(include_mcp=False)
     if not ok_b:
         raise SystemExit(f"Initial release build failed:\n{err_b}")
 

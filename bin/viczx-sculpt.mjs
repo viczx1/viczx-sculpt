@@ -7,7 +7,7 @@
 import { readFileSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { extname } from "node:path";
-import { loadviczx-sculpt } from "../lib/index.mjs";
+import { loadViczxSculpt } from "../lib/index.mjs";
 import { writeBlendFromGlbBytes } from "./blend-bridge.mjs";
 
 const VERSION = JSON.parse(
@@ -87,7 +87,7 @@ async function main() {
     return;
   }
 
-  const engine = await loadviczx-sculpt();
+  const engine = await loadViczxSculpt();
 
   if (cmd === "spec") {
     let dialect = "pipe";

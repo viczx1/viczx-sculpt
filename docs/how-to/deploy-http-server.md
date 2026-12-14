@@ -48,11 +48,11 @@ GitHub Releases (`.github/workflows/server-release.yml`) publish static `+crt-st
 
 - `viczx-sculpt-linux-{x86_64,aarch64}-musl.tar.gz` — standalone `viczx-sculpt` CLI
 - `viczx-sculpt-server-linux-{x86_64,aarch64}-musl.tar.gz` — standalone `viczx-sculpt-server` HTTP worker
-- `viczx-sculpt-sandbox-linux-{x86_64,aarch64}.zip` — single-file offline kit (`viczx-sculpt` + [`sandbox/viczx-sculpt.py`](../../sandbox/viczx-sculpt.py) + `SKILL.md`)
+- `viczx-sculpt-sandbox-linux-{x86_64,aarch64}.zip` — single-file offline kit (`viczx-sculpt` + [`sandbox/viczx_sculpt.py`](../../sandbox/viczx_sculpt.py) + `SKILL.md`)
 
 For **AWS Lambda**:
 - *Node.js runtime:* `npm install viczx-sculpt-3d` (architecture-independent WASM, fits a 128 MB Lambda).
-- *Python runtime:* bundle `viczx-sculpt-sandbox-linux-{x86_64,aarch64}.zip` (or place `viczx-sculpt` in a Lambda Layer at `/opt/bin/viczx-sculpt`) and `import viczx-sculpt`.
+- *Python runtime:* bundle `viczx-sculpt-sandbox-linux-{x86_64,aarch64}.zip` (or place `viczx-sculpt` in a Lambda Layer at `/opt/bin/viczx-sculpt`) and `import viczx_sculpt`.
 - *Container / Custom runtime:* deploy `Dockerfile` with AWS Lambda Web Adapter (`AWS_LWA_PORT=8080`).
 
 For **agent VMs (`boat.dev`, Modal, E2B, Daytona, Colab)**: run `npx -y viczx-sculpt-3d`, `cargo build --release`, or the static `musl` tarball directly.

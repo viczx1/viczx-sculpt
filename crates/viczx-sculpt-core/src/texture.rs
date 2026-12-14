@@ -66,7 +66,7 @@ pub fn preset(name: &str) -> Option<(Texture, f32, f32)> {
     use Pattern::*;
     let rgb = |v: u32| [((v >> 16) & 255) as f32 / 255.0, ((v >> 8) & 255) as f32 / 255.0, (v & 255) as f32 / 255.0];
     // pattern, colours, scale, stretch, warp, grain, bump, rough_var, roughness, metallic
-    #[allow(clippy::type_complexity)]
+    #[expect(clippy::type_complexity, reason = "one table row per preset reads best inline")]
     let (pattern, colors, scale, stretch, warp, grain, bump, rough_var, roughness, metallic): (
         Pattern, &[u32], f64, [f64; 3], f64, f64, f64, f32, f32, f32,
     ) = match name {
@@ -175,7 +175,7 @@ impl Texture {
         let seed = self.seed;
         if self.warp != 0.0 {
             let w = |o: f64| fbm(q * 0.9 + Vec3::new(o, o * 1.7, o * 2.3), seed ^ 0xF00D) - 0.5;
-            q = q + Vec3::new(w(11.0), w(23.0), w(37.0)) * self.warp;
+            q += Vec3::new(w(11.0), w(23.0), w(37.0)) * self.warp;
         }
         let (mut t, height) = match self.pattern {
             Pattern::Noise => {

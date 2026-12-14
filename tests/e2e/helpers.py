@@ -282,7 +282,7 @@ def check_requirements_available(requires: tuple[str, ...]) -> tuple[bool, str]:
     return True, ""
 
 
-def run_viczx-sculpt(
+def run_viczx_sculpt(
     args: list[str],
     *,
     stdin_text: str | None = None,
@@ -333,7 +333,7 @@ def run_viczx_sculpt_print_json(
 
 
 def verify_viczx_sculpt_fixture(path: pathlib.Path, *, expect_ok: bool = True) -> dict[str, Any]:
-    proc = run_viczx-sculpt(["eval", "--strict", "--json"], stdin_text=path.read_text(encoding="utf-8"))
+    proc = run_viczx_sculpt(["eval", "--strict", "--json"], stdin_text=path.read_text(encoding="utf-8"))
     if expect_ok:
         if proc.returncode != 0:
             raise AssertionError(

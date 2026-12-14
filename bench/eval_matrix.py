@@ -27,7 +27,7 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
-from eval_ablation import VICZX_SCULPT_BIN, classify_viczx_sculpt_failure, extract_code, get_system_prompt, run_viczx-sculpt
+from eval_ablation import VICZX_SCULPT_BIN, classify_viczx_sculpt_failure, extract_code, get_system_prompt, run_viczx_sculpt
 from eval_baseline import (
     BLENDER_LOCK,
     SYSTEM_PROMPT_BPY,
@@ -188,7 +188,7 @@ def run_trial(
                 fail_cat = classify_bpy_failure(exec_ok, diag, vr)
             else:
                 code = extract_code(reply)
-                exec_ok, diag, exec_ms = run_viczx-sculpt("pipe", code, out_glb)
+                exec_ok, diag, exec_ms = run_viczx_sculpt("pipe", code, out_glb)
                 vr = verify_mesh(out_glb, REF_DIR / f"{task.id}.glb", expected_bbox=task.expected_bbox) if exec_ok else None
                 fail_cat = classify_viczx_sculpt_failure(exec_ok, diag, vr)
 
