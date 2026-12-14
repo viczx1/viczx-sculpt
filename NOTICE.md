@@ -18,5 +18,10 @@ See `LICENSE`. All original copyright remains with its authors.
 - Release builds use full link-time optimisation.
 - Fixed a test that assumed a Unix `/tmp` folder and failed on Windows.
 
+## Changes (2026-12-14)
+
+- `blend` and `limb`: smooth organic skins from closed meshes and tapered chains.
+- `paint`: procedural textures shown in previews and baked into base colour, roughness/metallic and normal maps in `.glb`.
+
 The prebuilt WebAssembly module of the original is not included: it did not contain these changes.
 Rebuild it with `npm run build:wasm` (needs the wasm32 target) before publishing an npm package.

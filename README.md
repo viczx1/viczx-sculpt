@@ -11,6 +11,13 @@ dome    = sphere(1.2, segs=48) | budget(160)
 ```
 
 ```
+body = limb([(0,0,0.5,0.35), (0,-0.2,1.1,0.2)])
+pot  = blend(body, sphere(0.3, at=(0.3,0,0.5)), k=0.12) | paint("marble")
+```
+
+`blend`/`limb` make smooth organic skins and `paint` writes real textures into the `.glb`. See [SKILL.md](SKILL.md).
+
+```
 cargo build --release
 target/release/viczx-sculpt eval --scene --out scene.obj --render preview.png scene.sculta
 ```

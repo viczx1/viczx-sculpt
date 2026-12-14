@@ -193,6 +193,8 @@ pub struct Scene {
     pub assets: BTreeMap<String, Vec<u8>>,
     pub query_notes: Vec<String>,
     pub eval_warnings: Vec<String>,
+    /// Lint findings the script declared intended: `(kind, part pattern, other part pattern)`.
+    pub allowances: Vec<(String, String, Option<String>)>,
 }
 
 impl Default for Scene {
@@ -237,6 +239,7 @@ impl Scene {
             assets: BTreeMap::new(),
             query_notes: Vec::new(),
             eval_warnings: Vec::new(),
+            allowances: Vec::new(),
         }
     }
 
@@ -1943,7 +1946,7 @@ impl Scene {
         };
         let mut candidate_pairs: Vec<(usize, usize)> = Vec::new();
         let mut incomplete = false;
-        let mut remaining = 4096usize;
+        let mut remaining = 32_768usize;
         'pairs: for (i, a) in entries.iter().enumerate() {
             for (offset, b) in entries[i + 1..].iter().enumerate() {
                 if b.bounds.min.x > a.bounds.max.x + margin {
@@ -1991,7 +1994,7 @@ impl Scene {
                     severity: LintSeverity::Warn,
                     code: "PART_INTERSECTION".into(),
                     part: format!("{}<->{}", a.name, b.name),
-                    message: "parts volumetrically interpenetrate (add clearance or boolean-union)".into(),
+                    message: "parts volumetrically interpenetrate (if they are one object fuse them with blend(a,b,k=) or add(); else add clearance)".into(),
                 }),
                 ContactKind::NearGap => findings.push(LintFinding {
                     severity: LintSeverity::Warn,
@@ -2013,12 +2016,74 @@ impl Scene {
             });
         }
 
+        // a part built from identical pieces (`at=[...]`, `union=false`) is a set, not a stray shell
+        findings.retain(|f| {
+            f.code != "FLOATING_SHELL" || !self.parts.get(&f.part).is_some_and(|p| shells_are_copies(&p.mesh))
+        });
+        findings.retain(|f| !self.allowances.iter().any(|(kind, a, b)| allowance_covers(kind, a, b.as_deref(), f)));
+
         LintReport {
             clean: findings.is_empty(),
             findings,
             contacts,
         }
     }
+}
+
+/// Lint codes each `allow(kind, ...)` kind excuses.
+pub const ALLOW_KINDS: &str = "overlap, gap, thin, shells, all";
+
+fn allowance_codes(kind: &str) -> &'static [&'static str] {
+    match kind {
+        "overlap" | "touch" | "seated" => &["PART_INTERSECTION", "OVERLAPPING_SHELLS"],
+        "gap" => &["GRAZING_GAP"],
+        "thin" => &["THIN_WALL", "EXTREME_ASPECT"],
+        "shells" => &["FLOATING_SHELL"],
+        _ => &[],
+    }
+}
+
+/// `*` matches any run of characters.
+fn glob_match(pat: &str, s: &str) -> bool {
+    match pat.split_once('*') {
+        None => pat == s,
+        Some((head, rest)) => {
+            let Some(tail) = s.strip_prefix(head) else { return false };
+            (0..=tail.len()).filter(|&i| tail.is_char_boundary(i)).any(|i| glob_match(rest, &tail[i..]))
+        }
+    }
+}
+
+fn allowance_covers(kind: &str, a: &str, b: Option<&str>, f: &crate::invariants::LintFinding) -> bool {
+    if kind != "all" && !allowance_codes(kind).contains(&f.code.as_str()) {
+        return false;
+    }
+    match (f.part.split_once("<->"), b) {
+        (Some((x, y)), Some(b)) => (glob_match(a, x) && glob_match(b, y)) || (glob_match(a, y) && glob_match(b, x)),
+        (Some((x, y)), None) => glob_match(a, x) || glob_match(a, y),
+        (None, _) => glob_match(a, &f.part),
+    }
+}
+
+/// True when every shell of `mesh` has the same face count and volume (copies of one piece).
+fn shells_are_copies(mesh: &PolyMesh) -> bool {
+    let groups = crate::boolean::connected_face_groups(mesh);
+    if groups.len() < 2 {
+        return false;
+    }
+    let stats: Vec<(usize, f64)> = groups
+        .iter()
+        .map(|g| {
+            let mut sub = PolyMesh::new();
+            sub.verts = mesh.verts.clone();
+            for &fi in g {
+                sub.faces.push(mesh.faces[fi].clone());
+            }
+            (g.len(), sub.signed_volume())
+        })
+        .collect();
+    let (n0, v0) = stats[0];
+    stats.iter().all(|&(n, v)| n == n0 && (v - v0).abs() <= 1e-6 * v0.abs().max(1e-12))
 }
 
 #[cfg(test)]

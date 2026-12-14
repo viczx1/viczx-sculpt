@@ -262,6 +262,35 @@ impl Framebuffer {
         }
     }
 
+    /// Depth-tested triangle whose colour comes from `shade(barycentric weights)` at every pixel.
+    fn raster_tri_shaded(&mut self, p: [[f32; 3]; 3], vp: (i32, i32, i32, i32), shade: impl Fn([f32; 3]) -> [u8; 3]) {
+        let area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]);
+        if area.abs() < 1e-4 {
+            return;
+        }
+        let x0 = (p[0][0].min(p[1][0]).min(p[2][0]).floor() as i32).max(vp.0);
+        let x1 = (p[0][0].max(p[1][0]).max(p[2][0]).ceil() as i32).min(vp.2 - 1);
+        let y0 = (p[0][1].min(p[1][1]).min(p[2][1]).floor() as i32).max(vp.1);
+        let y1 = (p[0][1].max(p[1][1]).max(p[2][1]).ceil() as i32).min(vp.3 - 1);
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+                let w1 = ((px - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (py - p[0][1])) / area;
+                let w2 = ((p[1][0] - p[0][0]) * (py - p[0][1]) - (px - p[0][0]) * (p[1][1] - p[0][1])) / area;
+                let w0 = 1.0 - w1 - w2;
+                if w0 < -1e-4 || w1 < -1e-4 || w2 < -1e-4 {
+                    continue;
+                }
+                let z = p[0][2] * w0 + p[1][2] * w1 + p[2][2] * w2;
+                let i = y as usize * self.w + x as usize;
+                if z < self.zbuf[i] {
+                    self.zbuf[i] = z;
+                    self.rgb[i * 3..i * 3 + 3].copy_from_slice(&shade([w0, w1, w2]));
+                }
+            }
+        }
+    }
+
     #[expect(
         clippy::too_many_arguments,
         reason = "hot software triangle rasterizer taking per-vertex positions, colors, and viewport"
@@ -932,7 +961,7 @@ fn render_framebuffer(
     }
 
     // Pre-extract indexed triangles with face + corner normals & base colors (avoids re-projecting shared verts per face)
-    struct RenderTri {
+    struct RenderTri<'m> {
         verts: [usize; 3],
         face_n: Vec3,
         corner_n: [Vec3; 3],
@@ -941,6 +970,7 @@ fn render_framebuffer(
         emissive: [f32; 3],
         alpha: f32,
         double_sided: bool,
+        texture: Option<&'m crate::texture::Texture>,
     }
 
     let corner_normals = if mesh.smooth_angle_deg.is_some() {
@@ -1026,6 +1056,7 @@ fn render_framebuffer(
                     emissive: emissive_rgb,
                     alpha,
                     double_sided,
+                    texture: mesh.materials.get(f.mat_id as usize).and_then(|m| m.texture.as_deref()),
                 });
             }
         } else {
@@ -1039,6 +1070,7 @@ fn render_framebuffer(
                     emissive: emissive_rgb,
                     alpha,
                     double_sided,
+                    texture: mesh.materials.get(f.mat_id as usize).and_then(|m| m.texture.as_deref()),
                 });
             }
         }
@@ -1139,7 +1171,24 @@ fn render_framebuffer(
                     continue;
                 }
                 let flip = if back_facing { -1.0 } else { 1.0 };
-                if t.is_smooth {
+                if let Some(tex) = t.texture {
+                    let world = t.verts.map(|v| mesh.verts[v]);
+                    let normals = if t.is_smooth { t.corner_n } else { [t.face_n; 3] };
+                    let n_face = t.face_n * flip;
+                    fb.raster_tri_shaded([p0, p1, p2], *vp, |w| {
+                        let p = world[0] * w[0] as f64 + world[1] * w[1] as f64 + world[2] * w[2] as f64;
+                        let n = (normals[0] * w[0] as f64 + normals[1] * w[1] as f64 + normals[2] * w[2] as f64)
+                            .normalized()
+                            * flip;
+                        let (base, _, bumped) = tex.sample(p, n_face);
+                        let nv = (bumped - n_face + n).normalized();
+                        let lum = (0.24
+                            + 0.16 * (0.5 + 0.5 * nv.z)
+                            + 0.52 * nv.dot(key_dir).max(0.0)
+                            + 0.18 * nv.dot(fill_dir).max(0.0)) as f32;
+                        [0, 1, 2].map(|k| ((base[k] * lum + t.emissive[k]) * 255.0).clamp(0.0, 255.0) as u8)
+                    });
+                } else if t.is_smooth {
                     let shade = |nv: Vec3| -> [f32; 3] {
                         let nv = nv * flip;
                         let ndotk = nv.dot(key_dir).max(0.0);
@@ -1632,7 +1681,7 @@ impl BitWriter {
 
 /// Zero-dependency pure-Rust L1-streaming PNG encoder (2-row ring buffer = ~3 KB instead of 786 KB!).
 /// Combines PNG Sub-filter + RFC 1951 Fixed-Huffman LZ77/RLE + incremental Adler-32 in one L1-hot pass.
-fn encode_png_rgb(w: u32, h: u32, rgb: &[u8]) -> Vec<u8> {
+pub(crate) fn encode_png_rgb(w: u32, h: u32, rgb: &[u8]) -> Vec<u8> {
     let row_len = (w as usize) * 3;
     let stride = 1 + row_len;
     let raw_len = (h as usize) * stride;

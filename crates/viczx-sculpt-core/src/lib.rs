@@ -11,6 +11,7 @@
 //! - A scene-level model length unit (default metre) that unit-aware exporters (3MF, STEP, GLB) honour
 
 pub mod analytic;
+pub mod blend;
 pub mod boolean;
 #[doc(hidden)]
 pub mod bvh4;
@@ -36,6 +37,7 @@ pub mod selector;
 pub(crate) mod simd;
 pub mod spatial;
 pub mod step_brep;
+pub mod texture;
 pub mod units;
 pub mod uv;
 pub mod uv_policy;

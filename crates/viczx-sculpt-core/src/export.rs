@@ -114,7 +114,7 @@ fn build_gltf_material(
 
 fn gltf_material_dedup_key(mat: &Material) -> String {
     format!(
-        "{}:{:?}:{}:{}:{:?}:{}:{}:{}:{}",
+        "{}:{:?}:{}:{}:{:?}:{}:{}:{}:{}:{:?}",
         mat.name,
         mat.color,
         mat.metallic,
@@ -124,6 +124,7 @@ fn gltf_material_dedup_key(mat: &Material) -> String {
         mat.transmission,
         mat.ior,
         mat.double_sided,
+        mat.texture,
     )
 }
 
@@ -465,6 +466,18 @@ pub(crate) fn write_named_glb_bytes(
     unit: Unit,
     name: &str,
 ) -> Result<Vec<u8>, String> {
+    if crate::texture::has_textures(mesh) {
+        // the multi-node writer embeds the baked images
+        let shared = std::sync::Arc::new(mesh.clone());
+        let node = crate::instancing::SceneExportNode {
+            name,
+            group: None,
+            mesh: &shared,
+            trs: crate::instancing::Trs::from_translation(Vec3::ZERO),
+        };
+        let opts = crate::instancing::GlbSceneOptions { yup, deduplicate: false, ..Default::default() };
+        return write_scene_glb_bytes_with_options(&[node], unit, opts);
+    }
     let has_mats = !mesh.materials.is_empty();
     let prims = pack_glb_primitives(mesh, yup, unit.meters_per_unit());
     if prims.is_empty() {
@@ -776,6 +789,8 @@ pub fn write_scene_glb_bytes_with_options(
     let mut used_extensions: BTreeSet<&'static str> = BTreeSet::new();
     let mut gltf_meshes: Vec<serde_json::Value> = Vec::new();
     let mut proto_to_gltf_mesh: Vec<Option<usize>> = vec![None; prototypes.len()];
+    let mut images: Vec<serde_json::Value> = Vec::new();
+    let mut textures: Vec<serde_json::Value> = Vec::new();
 
     let mut proto_clusters: Vec<Vec<usize>> = vec![Vec::new(); prototypes.len()];
     for (ii, inst) in instances.iter().enumerate() {
@@ -783,7 +798,21 @@ pub fn write_scene_glb_bytes_with_options(
     }
 
     for (pi, arc_mesh) in prototypes.iter().enumerate() {
-        let mesh = arc_mesh.as_ref();
+        let baked = crate::texture::bake(arc_mesh.as_ref())?;
+        let mesh = baked.as_ref().map_or(arc_mesh.as_ref(), |b| &b.mesh);
+        let mut maps: Option<[usize; 3]> = None;
+        if let Some(b) = &baked {
+            maps = Some([&b.base_color, &b.rough_metal, &b.normal].map(|png| {
+                while (bin.len() & 3) != 0 { bin.push(0); }
+                let off = bin.len();
+                bin.extend_from_slice(png);
+                let bv = bviews.len();
+                bviews.push(serde_json::json!({"buffer":0,"byteOffset":off,"byteLength":png.len()}));
+                images.push(serde_json::json!({"bufferView":bv,"mimeType":"image/png"}));
+                textures.push(serde_json::json!({"source": images.len() - 1}));
+                textures.len() - 1
+            }));
+        }
         let has_mats = !mesh.materials.is_empty();
         let packed = pack_glb_primitives(mesh, opts.yup, k);
         if packed.is_empty() {
@@ -849,10 +878,24 @@ pub fn write_scene_glb_bytes_with_options(
             });
             if has_mats {
                 let mat = &mesh.materials[p.gid];
-                let key = gltf_material_dedup_key(mat);
+                let textured = maps.filter(|_| mat.texture.is_some());
+                let mut key = gltf_material_dedup_key(mat);
+                if let Some(t) = textured {
+                    key.push_str(&format!(":atlas{}", t[0]));
+                }
                 let mslot = *mat_dedup.entry(key).or_insert_with(|| {
                     let idx = gltf_materials.len();
-                    gltf_materials.push(build_gltf_material(mat, &mut used_extensions));
+                    let mut json = build_gltf_material(mat, &mut used_extensions);
+                    if let Some([base, rough_metal, normal]) = textured {
+                        let pbr = &mut json["pbrMetallicRoughness"];
+                        pbr["baseColorFactor"] = serde_json::json!([1.0, 1.0, 1.0, mat.color[3]]);
+                        pbr["metallicFactor"] = serde_json::json!(1.0);
+                        pbr["roughnessFactor"] = serde_json::json!(1.0);
+                        pbr["baseColorTexture"] = serde_json::json!({"index": base});
+                        pbr["metallicRoughnessTexture"] = serde_json::json!({"index": rough_metal});
+                        json["normalTexture"] = serde_json::json!({"index": normal});
+                    }
+                    gltf_materials.push(json);
                     idx
                 });
                 prim["material"] = serde_json::json!(mslot);
@@ -1164,6 +1207,10 @@ pub fn write_scene_glb_bytes_with_options(
     });
     if !gltf_materials.is_empty() {
         root["materials"] = serde_json::json!(gltf_materials);
+    }
+    if !images.is_empty() {
+        root["images"] = serde_json::json!(images);
+        root["textures"] = serde_json::json!(textures);
     }
     if used_gpu_instancing {
         used_extensions.insert("EXT_mesh_gpu_instancing");

@@ -138,6 +138,9 @@ pub struct Material {
     /// Render both sides of faces (emits glTF `doubleSided: true`).
     #[serde(default)]
     pub double_sided: bool,
+    /// Procedural texture, evaluated in the preview and baked into maps on GLB export.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub texture: Option<Box<crate::texture::Texture>>,
 }
 
 impl Default for Material {
@@ -152,6 +155,7 @@ impl Default for Material {
             transmission: 0.0,
             ior: 1.5,
             double_sided: false,
+            texture: None,
         }
     }
 }

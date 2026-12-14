@@ -124,7 +124,32 @@ Minimize round-trips and output tokens by treating `viczx-sculpt-Pipe` as a para
 
 ---
 
-## 4. Verified Recipes
+## 4. Making it look like the thing asked for
+
+A pile of intersecting primitives is not a model. Work in this order:
+
+1. **Break the object into forms** and list them with sizes before writing code (body, head, legs; or seat, legs, back).
+2. **Shape each form's silhouette** with `limb`, `revolve`, `loft`, `sweep`, `sheet` or `extrude2d`. Use plain primitives only for things that really are boxes, balls or tubes.
+3. **Join them.** Organic (creatures, plants, rocks, cushions): `blend(..., k=)`. Manufactured: `add`/`cut`, then `bevel`.
+4. **Texture** every visible part with `paint(...)`, matching the real material.
+5. **Render, look at all four views, and fix** proportions before exporting. Do not report success without looking.
+
+### Organic skin
+```viczx-sculpt
+body = limb([(0,0.25,0.55,0.34), (0,-0.05,0.85,0.30), (0,-0.22,1.12,0.20)], k=0.1)
+head = limb([(0,-0.30,1.38,0.24), (0,-0.62,1.28,0.08)])
+_ear = limb([(0.14,-0.24,1.55,0.085), (0.22,-0.22,1.86,0.012)])
+_skin = blend(body, head, _ear, mirror(_ear, x, union=false), k=0.09, res=96, tris=12000)
+fox = _skin | paint("noise", colors=[(0.62,0.26,0.07),(0.93,0.55,0.2)], scale=0.14, stretch=(1,1,2.5), grain=0.5, bump=0.012)
+del("body")
+del("head")
+```
+`k` is the fillet radius where forms meet; `res` (16..220) is the detail along the longest side, so raise it if thin features vanish. Full creature: `examples/creature.sculta`.
+
+### Textures
+`paint(preset)` then override anything: `colors=[low,...,high]`, `scale` (feature size), `stretch=(x,y,z)`, `warp`, `grain`, `bump` (relief depth), `roughness`, `metallic`, `seed`, `res` (baked pixels), `faces="top"`. Swatches: `examples/textures.sculta`. Paint after positioning a part; textures travel to `.glb` and the PNG preview only (other formats get the average colour).
+
+## 5. Verified Recipes
 
 ### Meshing Spur Gears (Single-Call Parametric Assembly)
 ```viczx-sculpt
@@ -183,7 +208,7 @@ mug = _body | add(_handle)
 
 ---
 
-## 5. Troubleshooting & Best Practices
+## 6. Troubleshooting & Best Practices
 
 - **Through-cuts:** Always make cutting cylinders/boxes taller than the target solid (e.g., cut a `0.4`-thick plate with a `1.0`-tall cylinder) to avoid grazing coplanar ambiguity.
 - **Overlapping joins:** When joining two solids with `add()` (like a bolt head + thread or mug body + handle), overlap them slightly (`0.02` units) rather than kissing at an exact zero-thickness plane.

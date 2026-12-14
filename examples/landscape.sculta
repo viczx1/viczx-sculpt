@@ -1,0 +1,3 @@
+# Rolling ground with boulders, all textured from code.
+land = terrain(8, 8, height=1.2, nx=90, ny=90, seed=11) | paint("grass", scale=0.5) | paint("dirt", faces="side")
+rocks = [rock(r, segs=20, seed=i, at=(x, y, z)) for (i, x, y, z, r) in [(1,-1.5,0.8,0.55,0.45),(2,1.8,-1.2,0.5,0.6),(3,0.4,2.4,0.45,0.35),(4,-2.6,-2.2,0.45,0.5)]] | union() | paint("stone", scale=0.25)

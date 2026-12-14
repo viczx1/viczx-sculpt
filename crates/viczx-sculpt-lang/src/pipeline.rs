@@ -484,12 +484,14 @@ fn max_call_positional(name: &str) -> Option<usize> {
         "atan2" => 2,
         "floor" | "ceil" | "round" => 1,
         "pow" | "rand" => 2,
+        "len" => 1,
         "clamp" => 3,
         "bezier" => 2,
         "nurbs" | "bspline" => 3,
         "clearance" | "section" => 2,
         "features" | "facts" => 1,
         "checkpoint" | "rollback" | "del" | "remove" | "units" | "unit" => 1,
+        "allow" => 3,
         "undo" => 0,
         "box" => 3,
         "cyl" | "cylinder" | "prism" => 4,
@@ -532,7 +534,7 @@ fn max_pipe_positional(op_name: &str) -> Option<usize> {
         "mirror" => 2,
         "pattern_linear" | "array" | "pattern_radial" | "radial" => 3,
         "decimate" | "lod" | "remesh" | "group" => 1,
-        "budget" | "uv_box" => 1,
+        "budget" | "uv_box" | "paint" => 1,
         "displace" | "rock" | "stairs" => 4,
         "terrain" => 7,
         "flat" => 0,
@@ -572,15 +574,15 @@ fn check_positional_slots(n: usize, slots: &[&str], kw: &HashMap<String, Val>, c
 const CALL_NAMES: &[&str] = &[
     "box", "cyl", "cylinder", "prism", "cone", "frustum", "sphere", "torus", "revolve", "arc_tube", "tube", "extrude2d",
     "pipe", "hollow_cyl", "loft", "sheet", "thread", "helix", "sweep", "text3d", "text", "gear", "load", "import", "load_scene", "load_solid", "bezier", "nurbs",
-    "bspline", "clearance", "section", "features", "facts", "checkpoint", "rollback", "undo", "units", "unit", "del", "remove", "group", "inst", "instance", "sqrt", "sin",
-    "cos", "tan", "asin", "acos", "atan", "atan2", "abs", "deg", "rad", "floor", "ceil", "round", "min", "max", "clamp", "pow", "rand",
+    "bspline", "clearance", "section", "features", "facts", "checkpoint", "rollback", "undo", "units", "unit", "del", "remove", "allow", "group", "inst", "instance", "sqrt", "sin",
+    "cos", "tan", "asin", "acos", "atan", "atan2", "abs", "deg", "rad", "floor", "ceil", "round", "min", "max", "clamp", "pow", "rand", "len",
 ];
 
 const PIPE_OP_NAMES: &[&str] = &[
     "add", "union", "cut", "sub", "diff", "intersect", "bevel", "shell", "extrude", "inset", "subsurf",
     "subdiv", "move", "translate", "rot", "rotate", "scale", "align_z0", "align", "on", "place_on", "mat", "material",
     "color", "mirror", "pattern_linear", "array", "pattern_radial", "radial", "decimate", "lod", "smooth", "flat",
-    "solidify", "deform", "unwrap", "uv", "vcolor", "bake_color", "remesh", "bisect", "pivot", "group",
+    "solidify", "deform", "unwrap", "uv", "vcolor", "bake_color", "remesh", "bisect", "pivot", "group", "paint", "blend",
 ];
 
 /// " — did you mean 'x'?" for the closest known name, plus the full list of accepted names.
@@ -663,6 +665,7 @@ fn allowed_call_kwargs(name: &str) -> Option<&'static [&'static str]> {
         "group" => &["path", "name", "parts", "children"],
         "inst" | "instance" => &["part", "mesh", "proto", "at", "pos", "rot", "rotate", "scale", "group", "parent", "name"],
         "units" | "unit" => &["name", "unit"],
+        "allow" => &[],
         "undo" => &[],
         "box" => &["sx", "x", "w", "width", "sy", "y", "d", "depth", "sz", "z", "h", "height", "rot", "rotate", "at", "center", "z0"],
         "cyl" | "cylinder" | "prism" => &["r", "radius", "h", "height", "len", "length", "segs", "segments", "sides", "axis", "rot", "rotate", "at", "center", "z0"],
@@ -725,9 +728,12 @@ fn allowed_pipe_kwargs(op_name: &str) -> Option<&'static [&'static str]> {
         "decimate" | "lod" => &["ratio", "faces", "target_faces"],
         "budget" => &["tris", "triangles"],
         "uv_box" => &["scale"],
+        "paint" => &["preset", "pattern", "colors", "scale", "stretch", "warp", "grain", "bump", "seed", "res", "roughness", "metallic", "rough_var", "faces", "tag"],
+        "blend" => &["k", "res", "cut", "tris"],
         "displace" => &["amp", "scale", "seed", "octaves"],
         "rock" => &["r", "radius", "segs", "seed", "rough", "rot", "rotate", "at", "center", "z0"],
         "terrain" => &["sx", "sy", "height", "nx", "ny", "seed", "base", "rot", "rotate", "at", "center", "z0"],
+        "limb" => &["points", "pts", "k", "res", "tris", "rot", "rotate", "at", "center", "z0"],
         "stairs" => &["width", "depth", "height", "steps", "rot", "rotate", "at", "center", "z0"],
         "smooth" => &["angle", "weighted"],
         "pivot" => &["mode", "at"],
@@ -779,6 +785,126 @@ fn is_boolean_op(name: &str) -> bool {
     matches!(name, "add" | "union" | "cut" | "sub" | "diff" | "intersect")
 }
 
+/// Gather every mesh in a value that may be a mesh or a (nested) list of meshes.
+fn collect_meshes(v: &Val, out: &mut Vec<Arc<PolyMesh>>, ctx: &str) -> Result<(), String> {
+    match v {
+        Val::Mesh(m) => out.push(m.clone()),
+        Val::List(items) => {
+            for item in items {
+                collect_meshes(item, out, ctx)?;
+            }
+        }
+        _ => return Err(format!("{ctx}: expected meshes")),
+    }
+    Ok(())
+}
+
+fn blend_shapes(add: Vec<Arc<PolyMesh>>, kw: &HashMap<String, Val>, op_id: u32, ctx: &str) -> Result<PolyMesh, String> {
+    use viczx_sculpt_core::blend::Shape;
+    let mut cut = Vec::new();
+    if let Some(v) = kw.get("cut") {
+        collect_meshes(v, &mut cut, ctx)?;
+    }
+    let k = kw.get("k").map(|v| v.as_num(ctx)).transpose()?.unwrap_or(0.1);
+    let res = match kw.get("res") {
+        Some(v) => whole_count(v.as_num(ctx)?, ctx)?,
+        None => 72,
+    };
+    let add_shapes: Vec<Shape> = add.iter().map(|m| Shape::Mesh(m)).collect();
+    let cut_shapes: Vec<Shape> = cut.iter().map(|m| Shape::Mesh(m)).collect();
+    let m = viczx_sculpt_core::blend::blend(&add_shapes, &cut_shapes, k, res, op_id).map_err(|e| format!("{ctx}: {e}"))?;
+    finish_skin(m, kw.get("tris"), op_id, ctx)
+}
+
+fn finish_skin(m: PolyMesh, tris: Option<&Val>, op_id: u32, ctx: &str) -> Result<PolyMesh, String> {
+    let Some(v) = tris else { return Ok(m) };
+    let tris = v.as_num(ctx)?.clamp(4.0, 5.0e6) as usize;
+    viczx_sculpt_core::ps2::budget(&m, tris, op_id).map_err(|e| format!("{ctx}: {e}"))
+}
+
+fn paint_mesh(mesh: &mut PolyMesh, pos: &[Val], kw: &HashMap<String, Val>, ctx: &str) -> Result<(), String> {
+    use viczx_sculpt_core::texture::{preset, Pattern, PRESET_NAMES};
+    let name = kw.get("preset").or_else(|| pos.first()).map(|v| v.as_str(ctx)).transpose()?.unwrap_or("noise");
+    let (mut tex, mut roughness, mut metallic) = match preset(name) {
+        Some(p) => p,
+        None => match (Pattern::parse(name), preset("noise")) {
+            (Some(pattern), Some((mut tex, r, m))) => {
+                tex.pattern = pattern;
+                (tex, r, m)
+            }
+            _ => {
+                return Err(format!(
+                    "{ctx}: unknown texture '{name}'. Presets: {PRESET_NAMES}. Patterns: {}",
+                    Pattern::NAMES
+                ))
+            }
+        },
+    };
+    let num = |key: &str| kw.get(key).map(|v| v.as_num(ctx)).transpose();
+    if let Some(v) = kw.get("pattern") {
+        let p = v.as_str(ctx)?;
+        tex.pattern = Pattern::parse(p).ok_or(format!("{ctx}: unknown pattern '{p}' (use {})", Pattern::NAMES))?;
+    }
+    if let Some(v) = kw.get("colors") {
+        let Val::List(items) = v else {
+            return Err(format!("{ctx}: colors must be a list of (r, g, b)"));
+        };
+        if items.is_empty() {
+            return Err(format!("{ctx}: colors must not be empty"));
+        }
+        tex.colors = items
+            .iter()
+            .map(|c| c.as_rgba(ctx).map(|c| [c[0].clamp(0.0, 1.0), c[1].clamp(0.0, 1.0), c[2].clamp(0.0, 1.0)]))
+            .collect::<Result<_, _>>()?;
+    }
+    if let Some(v) = num("scale")? {
+        if !(v > 0.0) {
+            return Err(format!("{ctx}: scale must be positive"));
+        }
+        tex.scale = v;
+    }
+    if let Some(v) = kw.get("stretch") {
+        let s = v.as_vec3(ctx)?;
+        tex.stretch = [s.x, s.y, s.z];
+    }
+    if let Some(v) = num("warp")? {
+        tex.warp = v;
+    }
+    if let Some(v) = num("grain")? {
+        tex.grain = v.clamp(0.0, 1.0);
+    }
+    if let Some(v) = num("bump")? {
+        tex.bump = v.max(0.0);
+    }
+    if let Some(v) = num("rough_var")? {
+        tex.rough_var = v as f32;
+    }
+    if let Some(v) = num("seed")? {
+        tex.seed = v.abs() as u64;
+    }
+    if let Some(v) = num("res")? {
+        tex.res = v.clamp(64.0, 4096.0) as u32;
+    }
+    if let Some(v) = num("roughness")? {
+        roughness = v.clamp(0.0, 1.0) as f32;
+    }
+    if let Some(v) = num("metallic")? {
+        metallic = v.clamp(0.0, 1.0) as f32;
+    }
+    let tag = kw.get("faces").or_else(|| kw.get("tag")).map(|v| v.as_str(ctx)).transpose()?;
+    let avg = tex.average_color();
+    let material = viczx_sculpt_core::Material {
+        name: format!("{name}_{}", tex.seed),
+        color: [avg[0], avg[1], avg[2], 1.0],
+        metallic,
+        roughness,
+        texture: Some(Box::new(tex)),
+        ..Default::default()
+    };
+    mesh.assign_material(material, tag);
+    Ok(())
+}
+
 #[inline]
 fn is_inplace_refinement_op(name: &str) -> bool {
     matches!(
@@ -800,6 +926,8 @@ fn is_inplace_refinement_op(name: &str) -> bool {
             | "deform"
             | "unwrap"
             | "uv"
+            | "paint"
+            | "blend"
             | "remesh"
             | "bisect"
     )
@@ -1248,10 +1376,32 @@ impl<'a> Parser<'a> {
             self.bump();
             self.parse_unary()
         } else {
-            self.parse_atom()
+            self.parse_indexed()
         };
         self.leave();
         res
+    }
+
+    /// An atom followed by any number of `[i]` lookups (negative counts from the end).
+    fn parse_indexed(&mut self) -> Result<Val, String> {
+        let mut v = self.parse_atom()?;
+        while matches!(self.peek(), Tok::LBracket) && self.toks[self.pos].1 == self.toks[self.pos.saturating_sub(1)].1 {
+            let line = self.line();
+            self.bump();
+            let i = self.parse_pipe()?.as_num(&format!("line {line}: index"))?;
+            self.expect(&Tok::RBracket)?;
+            let Val::List(items) = v else {
+                return Err(format!("line {line}: only lists and tuples can be indexed"));
+            };
+            let n = items.len() as i64;
+            let k = whole_int(i, &format!("line {line}: index"))?;
+            let k = if k < 0 { k + n } else { k };
+            if k < 0 || k >= n {
+                return Err(format!("line {line}: index {i} out of range for a list of {n}"));
+            }
+            v = items[k as usize].clone();
+        }
+        Ok(v)
     }
 
     fn parse_atom(&mut self) -> Result<Val, String> {
@@ -1391,66 +1541,79 @@ impl<'a> Parser<'a> {
             return Err(format!("{ctx}: missing expression before 'for'"));
         }
         self.pos = for_pos + 1; // past 'for'
-        let var_name = match self.bump() {
-            Tok::Ident(s) if !matches!(s.as_str(), "for" | "in" | "def") => s,
-            other => {
-                return Err(format!(
-                    "{ctx}: expected loop variable name after 'for', got {}",
-                    other.describe()
-                ))
+        // loop target: `i`, `a, b` or `(a, b)` (a tuple is unpacked from each item)
+        let parens = matches!(self.peek(), Tok::LParen);
+        if parens {
+            self.bump();
+        }
+        let mut names: Vec<String> = Vec::new();
+        loop {
+            match self.bump() {
+                Tok::Ident(s) if !matches!(s.as_str(), "for" | "in" | "def") => names.push(s),
+                other => {
+                    return Err(format!("{ctx}: expected loop variable name after 'for', got {}", other.describe()))
+                }
             }
-        };
+            if matches!(self.peek(), Tok::Comma) {
+                self.bump();
+                continue;
+            }
+            break;
+        }
+        if parens {
+            self.expect(&Tok::RParen)?;
+        }
+        let var_name = names.join(", ");
         match self.bump() {
             Tok::Ident(ref s) if s == "in" => {}
             other => return Err(format!("{ctx}: expected 'in' after '{var_name}', got {}", other.describe())),
         }
-        match self.bump() {
-            Tok::Ident(ref s) if s == "range" => {}
-            other => return Err(format!("{ctx}: expected 'range(...)' after 'in', got {}", other.describe())),
-        }
-        let (r_pos, r_kw) = self.parse_call_args()?;
-        if !r_kw.is_empty() {
-            return Err(format!("{ctx}: range() accepts positional arguments only"));
-        }
-        let (start, stop, step) = match r_pos.len() {
-            1 => (0i64, whole_int(r_pos[0].as_num(&ctx)?, &ctx)?, 1i64),
-            2 => (
-                whole_int(r_pos[0].as_num(&ctx)?, &ctx)?,
-                whole_int(r_pos[1].as_num(&ctx)?, &ctx)?,
-                1i64,
-            ),
-            3 => (
-                whole_int(r_pos[0].as_num(&ctx)?, &ctx)?,
-                whole_int(r_pos[1].as_num(&ctx)?, &ctx)?,
-                whole_int(r_pos[2].as_num(&ctx)?, &ctx)?,
-            ),
-            n => return Err(format!("{ctx}: range() takes 1 to 3 arguments, got {n}")),
+        let items: Vec<Val> = if matches!(self.peek(), Tok::Ident(s) if s == "range")
+            && matches!(self.toks.get(self.pos + 1).map(|t| &t.0), Some(Tok::LParen))
+        {
+            self.bump();
+            let (r_pos, r_kw) = self.parse_call_args()?;
+            if !r_kw.is_empty() {
+                return Err(format!("{ctx}: range() accepts positional arguments only"));
+            }
+            let (start, stop, step) = match r_pos.len() {
+                1 => (0i64, whole_int(r_pos[0].as_num(&ctx)?, &ctx)?, 1i64),
+                2 => (whole_int(r_pos[0].as_num(&ctx)?, &ctx)?, whole_int(r_pos[1].as_num(&ctx)?, &ctx)?, 1i64),
+                3 => (
+                    whole_int(r_pos[0].as_num(&ctx)?, &ctx)?,
+                    whole_int(r_pos[1].as_num(&ctx)?, &ctx)?,
+                    whole_int(r_pos[2].as_num(&ctx)?, &ctx)?,
+                ),
+                n => return Err(format!("{ctx}: range() takes 1 to 3 arguments, got {n}")),
+            };
+            if step == 0 {
+                return Err(format!("{ctx}: range() step must not be 0"));
+            }
+            let count_i64: i64 = if step > 0 {
+                if stop <= start { 0 } else { (stop - start + step - 1) / step }
+            } else if stop >= start {
+                0
+            } else {
+                (start - stop + (-step) - 1) / (-step)
+            };
+            if count_i64 as usize > MAX_COMP_ITERS {
+                return Err(format!("{ctx}: range count ({count_i64}) exceeds limit ({MAX_COMP_ITERS})"));
+            }
+            (0..count_i64).map(|i| Val::Num((start + i * step) as f64)).collect()
+        } else {
+            match self.parse_pipe()? {
+                Val::List(v) => v,
+                _ => return Err(format!("{ctx}: 'in' needs range(...) or a list")),
+            }
         };
-        if step == 0 {
-            return Err(format!("{ctx}: range() step must not be 0"));
+        if items.len() > MAX_COMP_ITERS {
+            return Err(format!("{ctx}: list length ({}) exceeds limit ({MAX_COMP_ITERS})", items.len()));
         }
         self.expect(&Tok::RBracket)?;
         let after_bracket = self.pos;
+        let count = items.len();
 
-        let count_i64: i64 = if step > 0 {
-            if stop <= start {
-                0
-            } else {
-                (stop - start + step - 1) / step
-            }
-        } else if stop >= start {
-            0
-        } else {
-            (start - stop + (-step) - 1) / (-step)
-        };
-        if count_i64 as usize > MAX_COMP_ITERS {
-            return Err(format!(
-                "{ctx}: range count ({count_i64}) exceeds limit ({MAX_COMP_ITERS})"
-            ));
-        }
-        let count = count_i64 as usize;
-
-        let prev_var = self.vars.get(&var_name).cloned();
+        let prev_vars: Vec<(String, Option<Val>)> = names.iter().map(|n| (n.clone(), self.vars.get(n).cloned())).collect();
         let eval_res: Result<Vec<Val>, String> = (|| {
             let mut out = Vec::with_capacity(count);
             for idx in 0..count {
@@ -1460,8 +1623,19 @@ impl<'a> Parser<'a> {
                         "{ctx}: total list comprehension iterations exceed limit ({MAX_TOTAL_COMP_STEPS})"
                     ));
                 }
-                let cur_val = start + (idx as i64) * step;
-                self.vars.insert(var_name.clone(), Val::Num(cur_val as f64));
+                let item = &items[idx];
+                if names.len() == 1 {
+                    self.vars.insert(names[0].clone(), item.clone());
+                } else {
+                    match item {
+                        Val::List(parts) if parts.len() == names.len() => {
+                            for (n, v) in names.iter().zip(parts) {
+                                self.vars.insert(n.clone(), v.clone());
+                            }
+                        }
+                        _ => return Err(format!("{ctx}: each item must be a tuple of {} values for '{var_name}'", names.len())),
+                    }
+                }
                 self.pos = body_start;
                 let item = self.parse_pipe()?;
                 if self.pos != for_pos {
@@ -1476,12 +1650,14 @@ impl<'a> Parser<'a> {
             Ok(out)
         })();
 
-        match prev_var {
-            Some(v) => {
-                self.vars.insert(var_name, v);
-            }
-            None => {
-                self.vars.remove(&var_name);
+        for (n, prev) in prev_vars {
+            match prev {
+                Some(v) => {
+                    self.vars.insert(n, v);
+                }
+                None => {
+                    self.vars.remove(&n);
+                }
             }
         }
         self.pos = after_bracket;
@@ -1694,6 +1870,13 @@ impl<'a> Parser<'a> {
 
         // Math helpers & spatial inspection queries
         match name {
+            "len" => {
+                return match pos.first() {
+                    Some(Val::List(v)) => Ok(Val::Num(v.len() as f64)),
+                    Some(Val::Str(t)) => Ok(Val::Num(t.chars().count() as f64)),
+                    _ => Err(format!("{ctx}: len() needs a list or string")),
+                }
+            }
             "sqrt" => return Ok(Val::Num(check_finite(get_num(0, "x", None)?.sqrt(), "sqrt")?)),
             "sin" => return Ok(Val::Num(check_finite(get_num(0, "x", None)?.sin(), "sin")?)),
             "cos" => return Ok(Val::Num(check_finite(get_num(0, "x", None)?.cos(), "cos")?)),
@@ -1841,6 +2024,16 @@ impl<'a> Parser<'a> {
                 for (k, &v) in self.scene.scalars() {
                     self.vars.insert(k.clone(), Val::Num(v));
                 }
+                return Ok(Val::Bool(true));
+            }
+            "allow" => {
+                let kind = pos.first().ok_or(format!("{ctx}: missing kind ({})", viczx_sculpt_core::scene::ALLOW_KINDS))?.as_str(&ctx)?;
+                if kind != "all" && !viczx_sculpt_core::scene::ALLOW_KINDS.split(", ").any(|k| k == kind) && !matches!(kind, "touch" | "seated") {
+                    return Err(format!("{ctx}: unknown kind '{kind}' (use {})", viczx_sculpt_core::scene::ALLOW_KINDS));
+                }
+                let a = pos.get(1).ok_or(format!("{ctx}: missing part name or pattern"))?.as_str(&ctx)?.to_string();
+                let b = pos.get(2).map(|v| v.as_str(&ctx).map(str::to_string)).transpose()?;
+                self.scene.allowances.push((kind.to_string(), a, b));
                 return Ok(Val::Bool(true));
             }
             "units" | "unit" => {
@@ -2044,7 +2237,7 @@ impl<'a> Parser<'a> {
             | "mat" | "material" | "color"
             | "decimate" | "lod" | "smooth" | "flat" | "solidify" | "deform"
             | "unwrap" | "uv" | "vcolor" | "bake_color" | "remesh" | "bisect" | "pivot"
-            | "displace" | "budget" | "uv_box" => {
+            | "displace" | "budget" | "uv_box" | "paint" => {
                 if pos.is_empty() {
                     return Err(format!("{ctx}: requires target mesh as first argument (or use `mesh | {name}(...)`)"));
                 }
@@ -2064,6 +2257,35 @@ impl<'a> Parser<'a> {
 
         let op_id = self.scene.next_op();
         let mut mesh = match name {
+            "blend" => {
+                let mut shapes = Vec::new();
+                for v in &pos {
+                    collect_meshes(v, &mut shapes, &ctx)?;
+                }
+                blend_shapes(shapes, &kw, op_id, &ctx)?
+            }
+            "limb" => {
+                let points = kw.get("points").or_else(|| kw.get("pts")).or_else(|| pos.first())
+                    .ok_or(format!("{ctx}: missing points [(x, y, z, radius), ...]"))?;
+                let Val::List(items) = points else {
+                    return Err(format!("{ctx}: points must be a list of (x, y, z, radius)"));
+                };
+                let mut chain = Vec::new();
+                for item in items {
+                    match item {
+                        Val::List(c) if c.len() == 4 => chain.push((
+                            Vec3::new(c[0].as_num(&ctx)?, c[1].as_num(&ctx)?, c[2].as_num(&ctx)?),
+                            c[3].as_num(&ctx)?,
+                        )),
+                        _ => return Err(format!("{ctx}: each point must be (x, y, z, radius)")),
+                    }
+                }
+                let k = get_num_any(1, &["k"], Some(0.0))?;
+                let res = whole_count(get_num_any(2, &["res"], Some(72.0))?, &ctx)?;
+                let shapes = [viczx_sculpt_core::blend::Shape::Limb(&chain)];
+                let m = viczx_sculpt_core::blend::blend(&shapes, &[], k, res, op_id).map_err(|e| format!("{ctx}: {e}"))?;
+                finish_skin(m, kw.get("tris"), op_id, &ctx)?
+            }
             "box" => {
                 let sx = get_num_any(0, &["sx", "x", "w", "width"], None)?;
                 let sy = get_num_any(1, &["sy", "y", "d", "depth"], Some(sx))?;
@@ -2532,6 +2754,12 @@ impl<'a> Parser<'a> {
             check_allowed_kwargs(&kw, allowed, &ctx)?;
         }
         check_positional_count(pos.len(), max_pipe_positional(op_name), allowed_pipe_kwargs(op_name), &ctx)?;
+        if pos.is_empty() && kw.is_empty() && op_name == "union" {
+            // `[a, b, c] | union()`: the piped list was already merged into `mesh`
+            let certs = known_certs
+                .unwrap_or_else(|| (mesh.self_intersection_certified(), mesh.manifold_certified()));
+            return Ok((Arc::unwrap_or_clone(mesh), certs));
+        }
         let op_id = self.scene.next_op();
         let kind = match op_name {
             "add" | "union" => BoolOp::Union,
@@ -2857,6 +3085,7 @@ impl<'a> Parser<'a> {
                     transmission: transmission.clamp(0.0, 1.0),
                     ior: ior.clamp(1.0, 3.0),
                     double_sided,
+                    texture: None,
                 };
                 mesh.assign_material(mat, tag_filter);
                 Ok(mesh)
@@ -2937,6 +3166,17 @@ impl<'a> Parser<'a> {
                 let tris = kw.get("tris").or_else(|| kw.get("triangles")).or_else(|| pos.first())
                     .ok_or(format!("{ctx}: missing triangle budget"))?.as_num(&ctx)?;
                 viczx_sculpt_core::ps2::budget(&mesh, tris.clamp(4.0, 5.0e6) as usize, op_id).map_err(|e| format!("{ctx}: {e}"))
+            }
+            "blend" => {
+                let mut shapes = vec![Arc::new(mesh)];
+                for v in &pos {
+                    collect_meshes(v, &mut shapes, &ctx)?;
+                }
+                blend_shapes(shapes, &kw, op_id, &ctx)
+            }
+            "paint" => {
+                paint_mesh(&mut mesh, &pos, &kw, &ctx)?;
+                Ok(mesh)
             }
             "uv_box" => {
                 let scale = kw.get("scale").or_else(|| pos.first()).map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(1.0);

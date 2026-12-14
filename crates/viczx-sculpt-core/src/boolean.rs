@@ -4594,6 +4594,17 @@ fn boolean_op_owned_step(
         }
     }
 
+    if !res.faces.is_empty()
+        && !matches!(prov.proof, Proof::Whole)
+        && count_bad_or_unoriented_edges(&res, &NO_FROZEN) != 0
+    {
+        ensure_a(&mut a, &mut restored_a, &saved, &res);
+        if let Some(ref a_ref) = restored_a {
+            if let Some(fixed) = mirrored_retry(a_ref, b, op, b_name, op_id, true) {
+                (res, prov) = (fixed, Provenance::default());
+            }
+        }
+    }
     let prev_for_cert = restored_a.as_ref().unwrap_or(&a);
     let mut si = certify_from_operand(prev_for_cert, a_si_eff, &res, &prov);
     if si == SiVerdict::Overlap {
@@ -4928,7 +4939,47 @@ fn boolean_op_unchecked(
 ) -> Result<(PolyMesh, Provenance), String> {
     let (res, prov, _) =
         boolean_op_unchecked_core(OperandA::Borrowed(a), b, op, b_name, op_id, arrangement)?;
+    if !res.faces.is_empty() && count_bad_or_unoriented_edges(&res, &NO_FROZEN) != 0 {
+        if let Some(fixed) = mirrored_retry(a, b, op, b_name, op_id, arrangement) {
+            return Ok((fixed, Provenance::default()));
+        }
+    }
     Ok((res, prov))
+}
+
+/// Last resort for a result with open or non-manifold edges: redo the boolean with both operands
+/// reflected through an axis and reflect the result back. Negating a coordinate is exact, but it
+/// changes the order of every floating-point decision, so a seam that grazed in one frame
+/// usually resolves cleanly in another (wrong-nebula/sculta#161).
+fn mirrored_retry(
+    a: &PolyMesh,
+    b: &PolyMesh,
+    op: BoolOp,
+    b_name: Option<&str>,
+    op_id: u32,
+    arrangement: bool,
+) -> Option<PolyMesh> {
+    let c = a.aabb().center();
+    for flip in [Vec3::new(-1.0, 1.0, 1.0), Vec3::new(1.0, -1.0, 1.0), Vec3::new(1.0, 1.0, -1.0)] {
+        // reflect about the part's own centre so coordinates keep their magnitude
+        let reflect = |m: &PolyMesh| {
+            let mut out = m.clone();
+            out.translate(-c);
+            out.scale(flip);
+            out.translate(c);
+            out
+        };
+        let (ma, mb) = (reflect(a), reflect(b));
+        if let Ok((r, _, _)) = boolean_op_unchecked_core(OperandA::Borrowed(&ma), &mb, op, b_name, op_id, arrangement) {
+            if !r.faces.is_empty()
+                && count_bad_or_unoriented_edges(&r, &NO_FROZEN) == 0
+                && pinched_vertex_count(&r, None) == 0
+            {
+                return Some(reflect(&r));
+            }
+        }
+    }
+    None
 }
 
 fn boolean_op_unchecked_core(

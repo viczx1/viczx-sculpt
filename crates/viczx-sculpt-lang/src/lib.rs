@@ -168,6 +168,9 @@ add(b,at=) cut(b,at=) intersect(b) mirror(x|y|z) array(n,step) radial(n,r=,axis=
 bevel(edges,w,segs=1) [vertical|top_rim|bottom_rim|outer_rim|sharp|all] extrude(faces,d) inset(faces,amt,depth=0) [top|bottom|sides|all]
 move(x,y,z) rot(rx,ry,rz) scale(sx,sy,sz) align(x|y|z,min|center|max,val) on(base) align_z0(z)
 mat(name,color=(r,g,b[,a]),metallic=0,roughness=0.5,alpha=1,emissive=(r,g,b),transmission=0,double_sided=false) color(r,g,b[,a]) smooth(angle=35) flat() group(path) inst(p,at=,rot=,group=) units("mm") [m|cm|mm|um|in|ft] clearance(a,b) section(part,z) features(part)
+Organic: limb([(x,y,z,radius),...],k=,res=,tris=) blend(a,b,[more],k=fillet,res=72,cut=[...],tris=) -> one smooth watertight skin.
+Texture: paint(preset,colors=[...],scale=,stretch=,warp=,grain=,bump=,roughness=,metallic=,seed=,faces=); presets wood marble stone brick tiles concrete rust brushed_metal leather fabric bark grass dirt sand lava skin camo checker noise; own: paint("cells"|"cracks"|"stripes"|"rings"|"gradient",colors=[...]). Baked into .glb.
+Modelling: never ship intersecting primitives as one object: shape the silhouette (limb/revolve/loft/sweep), then blend (organic) or add/cut+bevel (hard-surface); paint; render and compare with the request; fix.
 Topics (inspect): deform(solidify,deform) curves(bezier,nurbs,sweep) uv(unwrap,decimate,vcolor) remesh(remesh,bisect,load) scene(group,inst)"#;
 
 /// Compact 1-line usage signature for progressive-topic ops, attached inline on errors to save an `inspect(topic=...)` turn.

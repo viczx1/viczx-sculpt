@@ -281,7 +281,7 @@ fn test_deterministic_byte_identical_glb_replay() {
         s.add_cyl("hole", 0.25, 2.0, 24, Vec3::new(0.4, 0.0, 0.0), 'z').unwrap();
         s.boolean_parts("enc", "hole", BoolOp::Difference, false).unwrap();
         let mesh = s.merged_mesh(None).unwrap();
-        let p = std::env::temp_dir().join("viczx_sculpt_det_test.glb");
+        let p = std::env::temp_dir().join(format!("viczx_sculpt_det_test_{}.glb", std::process::id()));
         write_glb(&mesh, &p, false).unwrap();
         std::fs::read(&p).unwrap()
     };
