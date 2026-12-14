@@ -155,6 +155,7 @@ del("head")
 ### Layered painting
 Paint a base, then stack layers that only show where a mask covers the surface (like paint layers in a texture tool). Call `paint` first; `layer` errors otherwise.
 ```viczx-sculpt
+_skin = blend(limb([(0,0.2,0.4,0.3),(0,-0.1,0.9,0.22)]), sphere(0.2, at=(0,-0.2,1.2)), k=0.1, res=72)
 cat = _skin
   | paint("noise", colors=[(0.70,0.36,0.11), (0.88,0.52,0.22)], scale=0.22, grain=0.45)
   | layer("noise", colors=[(0.10,0.04,0.02), (0.55,0.25,0.08), (0.95,0.55,0.22)], scale=0.12, stretch=(4,0.35,4), mask=[("dir",(0,0,1)), ("noise",0.3)], opacity=0.9)
@@ -167,7 +168,7 @@ Paint an existing model: `viczx-sculpt paint model.glb paint.sculta --out out.gl
 
 ### Photo projection
 `layer("image", image="photo.png", project=(dx,dy,dz), up=(0,0,1), center=, size=, soft=0.2, backfaces=false, mask=)` projects a PNG or JPEG onto the surface like a projector. `project` is the direction the projector points into the model (`(0,1,0)` projects from the -Y side, and the image appears upright and unmirrored when seen from there). `size` is the image width in model units (default: fits the part), and `soft` fades faces turned away from the projector. Blend projections from several sides with `dir` masks:
-```viczx-sculpt
+```viczx-sculpt-files
 ball = sphere(0.9, segs=48, at=(2.8,0,0.9)) | paint("solid", colors=[(0.92,0.92,0.92)])
   | layer("image", image="examples/assets/projection_grid.png", project=(-1,0,0), up=(0,0,1), size=1.8, mask=("dir",(1,0,0)))
   | layer("image", image="examples/assets/projection_grid.png", project=(0,1,0), up=(0,0,1), size=1.8, mask=("dir",(0,-1,0)))
@@ -184,10 +185,10 @@ Write any texture as a formula instead of picking a preset: `paint(expr="...")` 
 
 Four verified recipes (rendered in `examples/texture_expressions.sculta`):
 ```viczx-sculpt
-marble = paint(expr="v = fbm(p*3, 5); veins = pow(1 - abs(sin((p.x + 3*v)*4)), 3); color = mix(rgb(0.92,0.91,0.88), rgb(0.25,0.28,0.35), veins); rough = 0.15 + 0.2*v; height = veins*0.002")
-scales = paint(expr="s = hexgrid(p*7); tone = fbm(p*4, 3); color = mix(hex('#3d5a2a'), hex('#8fa860'), tone) * (0.55 + 0.45*s); rough = 0.45; height = smoothstep(0, 0.4, s)*0.01")
-chipped = paint(expr="c = smoothstep(0.56, 0.58, fbm(p*10, 5) + 0.15*fbm(p*30, 2)); rust = fbm(p*5, 4); steel = mix(rgb(0.45,0.22,0.1), rgb(0.62,0.4,0.22), rust); red = mix(rgb(0.7,0.08,0.06), rgb(0.5,0.04,0.03), fbm(p*12, 3)); color = mix(red, steel, c); metal = c; rough = mix(0.35, 0.8, c); height = c*0.003")
-lava = paint(expr="k = cells2(p*4 + fbm(p*2, 3)*0.6); crack = 1 - smoothstep(0, 0.12, k); color = mix(rgb(0.12,0.1,0.09), rgb(0.22,0.18,0.16), cellid(p*4)); glow = crack*rgb(1, 0.45, 0.08)*2.5; rough = 0.85; height = (1 - crack)*0.004")
+marble = sphere(0.5, segs=48, at=(0, 0, 0.5)) | paint(expr="v = fbm(p*3, 5); veins = pow(1 - abs(sin((p.x + 3*v)*4)), 3); color = mix(rgb(0.92,0.91,0.88), rgb(0.25,0.28,0.35), veins); rough = 0.15 + 0.2*v; height = veins*0.002")
+scales = sphere(0.5, segs=48, at=(1.2, 0, 0.5)) | paint(expr="s = hexgrid(p*7); tone = fbm(p*4, 3); color = mix(hex('#3d5a2a'), hex('#8fa860'), tone) * (0.55 + 0.45*s); rough = 0.45; height = smoothstep(0, 0.4, s)*0.01")
+chipped = sphere(0.5, segs=48, at=(2.4, 0, 0.5)) | paint(expr="c = smoothstep(0.56, 0.58, fbm(p*10, 5) + 0.15*fbm(p*30, 2)); rust = fbm(p*5, 4); steel = mix(rgb(0.45,0.22,0.1), rgb(0.62,0.4,0.22), rust); red = mix(rgb(0.7,0.08,0.06), rgb(0.5,0.04,0.03), fbm(p*12, 3)); color = mix(red, steel, c); metal = c; rough = mix(0.35, 0.8, c); height = c*0.003")
+lava = sphere(0.5, segs=48, at=(3.6, 0, 0.5)) | paint(expr="k = cells2(p*4 + fbm(p*2, 3)*0.6); crack = 1 - smoothstep(0, 0.12, k); color = mix(rgb(0.12,0.1,0.09), rgb(0.22,0.18,0.16), cellid(p*4)); glow = crack*rgb(1, 0.45, 0.08)*2.5; rough = 0.85; height = (1 - crack)*0.004")
 ```
 Marble: veins from a sine of a noisy `x`. Scales: hex cells with tone variation and a rim bump. Chipped paint: noise threshold reveals rust (`metal` 1 where paint is gone). Lava: `cells2` cracks with `glow`. A 1024px bake of the chipped recipe takes about 1.4 s.
 
