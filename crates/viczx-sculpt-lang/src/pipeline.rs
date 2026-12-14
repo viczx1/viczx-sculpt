@@ -959,7 +959,8 @@ fn texture_from_args(pos: &[Val], kw: &HashMap<String, Val>, ctx: &str) -> Resul
     Ok((tex, roughness, metallic))
 }
 
-/// Picks the physical preset for a `mat`/`material` call. `material(...)` must name a preset; for
+/// Picks the physical preset for a `mat`/`material` call. `material(...)` must name a preset unless it
+/// also gives its own colour or settings (then an unknown name is a free name, as before); for
 /// `mat(...)`, `preset=` must be a preset and a bare name only selects one when it matches exactly.
 fn resolve_material_preset(
     op_name: &str,
@@ -974,7 +975,13 @@ fn resolve_material_preset(
     let (candidate, strict) = if let Some(p) = explicit {
         (Some(p), true)
     } else if op_name == "material" {
-        (loose_name.or(kw_name), true)
+        // `material` was an alias of `mat` before presets existed: a name that comes with its own
+        // look (colour, metalness...) keeps working as a free name; a bare unknown name is an error.
+        let own_look = pos.len() > 1
+            || ["color", "metallic", "m", "roughness", "r", "alpha", "opacity", "emissive", "transmission"]
+                .iter()
+                .any(|k| kw.contains_key(*k));
+        (loose_name.or(kw_name), !own_look)
     } else {
         (loose_name.or(kw_name), false)
     };

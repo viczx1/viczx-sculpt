@@ -93,3 +93,22 @@ fn paint_base_rejects_unknown_preset() {
     let err = error_of(r#"a = box(1,1,1) | paint("wood", base="plastik")"#);
     assert!(err.contains("unknown material preset"), "{err}");
 }
+
+#[test]
+fn material_with_its_own_colour_still_accepts_a_free_name() {
+    // `material` was an alias of `mat`: old scripts name their own material and give its look
+    let mut s = viczx_sculpt_core::Scene::new();
+    viczx_sculpt_lang::eval_script(
+        &mut s,
+        viczx_sculpt_lang::Dialect::Pipe,
+        "a = box(1,1,1) | material(\"my_steel\", color=(0.5,0.5,0.55), metallic=0.9)",
+    )
+    .expect("a free material name with its own colour keeps working");
+    let err = viczx_sculpt_lang::eval_script(
+        &mut viczx_sculpt_core::Scene::new(),
+        viczx_sculpt_lang::Dialect::Pipe,
+        "a = box(1,1,1) | material(\"frosted_plastik\")",
+    )
+    .expect_err("a bare unknown preset is an error");
+    assert!(err.contains("did you mean"), "{err}");
+}
