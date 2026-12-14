@@ -374,6 +374,12 @@ impl Scene {
         Ok(mesh)
     }
 
+    /// Reads a font file for `text3d(font=)`, through the same sandbox and root checks as `load`.
+    pub fn read_font_file(&self, path: &str) -> Result<Vec<u8>, String> {
+        let resolved = self.resolve_import_path(path).map_err(|e| format!("font: {e}"))?;
+        std::fs::read(&resolved).map_err(|e| format!("font '{path}': {e}"))
+    }
+
     fn resolve_import_path(&self, path_or_key: &str) -> Result<std::path::PathBuf, String> {
         if !self.allow_fs_import {
             return Err(format!(
