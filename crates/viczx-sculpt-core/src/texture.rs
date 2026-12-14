@@ -431,8 +431,8 @@ pub fn vertex_curvature(mesh: &PolyMesh) -> Vec<f32> {
             }
             nbrs[a].push(b);
             nbrs[b].push(a);
-            normal[a] = normal[a] + fnrm;
-            normal[b] = normal[b] + fnrm;
+            normal[a] += fnrm;
+            normal[b] += fnrm;
         }
     }
     let mut out = vec![0.0f32; nv];
