@@ -879,8 +879,9 @@ pub fn write_scene_glb_bytes_with_lights(
         let baked = crate::texture::bake(arc_mesh.as_ref())?;
         let mesh = baked.as_ref().map_or(arc_mesh.as_ref(), |b| &b.mesh);
         let mut maps: Option<[usize; 3]> = None;
+        let mut emissive_map: Option<usize> = None;
         if let Some(b) = &baked {
-            maps = Some([&b.base_color, &b.rough_metal, &b.normal].map(|png| {
+            let mut push_png = |png: &[u8]| {
                 while (bin.len() & 3) != 0 { bin.push(0); }
                 let off = bin.len();
                 bin.extend_from_slice(png);
@@ -889,7 +890,11 @@ pub fn write_scene_glb_bytes_with_lights(
                 images.push(serde_json::json!({"bufferView":bv,"mimeType":"image/png"}));
                 textures.push(serde_json::json!({"source": images.len() - 1}));
                 textures.len() - 1
-            }));
+            };
+            maps = Some([&b.base_color, &b.rough_metal, &b.normal].map(|png| push_png(png)));
+            if let Some(png) = b.emissive.as_deref() {
+                emissive_map = Some(push_png(png));
+            }
         }
         let has_mats = !mesh.materials.is_empty();
         let packed = pack_glb_primitives(mesh, opts.yup, k);
@@ -999,6 +1004,10 @@ pub fn write_scene_glb_bytes_with_lights(
                         json["doubleSided"] = serde_json::json!(true);
                     }
                     if let Some([base, rough_metal, normal]) = textured {
+                        if let Some(em) = emissive_map {
+                            json["emissiveFactor"] = serde_json::json!([1.0, 1.0, 1.0]);
+                            json["emissiveTexture"] = serde_json::json!({"index": em});
+                        }
                         let pbr = &mut json["pbrMetallicRoughness"];
                         pbr["baseColorFactor"] = serde_json::json!([1.0, 1.0, 1.0, mat.color[3]]);
                         pbr["metallicFactor"] = serde_json::json!(1.0);

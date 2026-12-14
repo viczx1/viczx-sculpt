@@ -7,7 +7,7 @@ use viczx_sculpt_core::texture::{self, Layer, Mask, Pattern, Texture};
 use viczx_sculpt_core::{Material, PolyMesh};
 
 fn solid(color: [f32; 3]) -> Texture {
-    let (mut t, _, _) = texture::preset("noise").unwrap();
+    let (mut t, _, _) = texture::preset("noise").expect("test setup");
     t.pattern = Pattern::Solid;
     t.colors = vec![color];
     t.res = 128;
@@ -24,7 +24,7 @@ fn vertex_normals(m: &PolyMesh) -> Vec<Vec3> {
     for (fi, f) in m.faces.iter().enumerate() {
         let n = m.face_normal(fi);
         for &v in &f.verts {
-            acc[v] = acc[v] + n;
+            acc[v] += n;
         }
     }
     acc.into_iter().map(|n| if n.len_sq() > 0.0 { n.normalized() } else { Vec3::new(0.0, 0.0, 1.0) }).collect()
@@ -32,13 +32,13 @@ fn vertex_normals(m: &PolyMesh) -> Vec<Vec3> {
 
 #[test]
 fn noise_base_with_white_top_layer_bakes_bright_and_dark_pixels() {
-    let mut base = texture::preset("noise").unwrap().0;
+    let mut base = texture::preset("noise").expect("test setup").0;
     base.res = 128;
     base.layers.push(layer(solid([1.0, 1.0, 1.0]), vec![Mask::Up]));
     let mut mesh = make_sphere(1.0, 32, 16, 1);
     mesh.materials.push(Material { name: "fur".into(), texture: Some(Box::new(base)), ..Material::default() });
 
-    let raw = texture::bake_raw(&mesh).unwrap().expect("textured mesh bakes");
+    let raw = texture::bake_raw(&mesh).expect("test setup").expect("textured mesh bakes");
     let reds: Vec<u8> = raw.base.chunks_exact(3).map(|p| p[0]).collect();
     let bright = reds.iter().filter(|&&r| r >= 240).count();
     let dark = reds.iter().filter(|&&r| r <= 90).count();
@@ -46,7 +46,7 @@ fn noise_base_with_white_top_layer_bakes_bright_and_dark_pixels() {
     assert!(dark > 100, "the noise base should keep dark texels (got {dark})");
 
     // the same mesh still exports as a GLB-ready PNG set
-    let baked = texture::bake(&mesh).unwrap().expect("bake");
+    let baked = texture::bake(&mesh).expect("test setup").expect("bake");
     assert!(baked.base_color.starts_with(&[0x89, b'P', b'N', b'G']));
 }
 
@@ -55,7 +55,7 @@ fn cavity_mask_is_higher_inside_a_hole_than_on_a_flat_face() {
     // A plate with a through-hole: the hole wall is concave, the top face is flat.
     let plate = make_box(1.0, 1.0, 0.4, 1);
     let hole = make_cylinder(0.15, 2.0, 24, 3);
-    let m = blend(&[Shape::Mesh(&plate)], &[Shape::Mesh(&hole)], 0.0, 48, 4).unwrap();
+    let m = blend(&[Shape::Mesh(&plate)], &[Shape::Mesh(&hole)], 0.0, 48, 4).expect("test setup");
     let curv = texture::vertex_curvature(&m);
     let normals = vertex_normals(&m);
 
@@ -78,21 +78,21 @@ fn cavity_mask_is_higher_inside_a_hole_than_on_a_flat_face() {
 
 #[test]
 fn layered_texture_round_trips_through_serde() {
-    let mut base = texture::preset("wood").unwrap().0;
+    let mut base = texture::preset("wood").expect("test setup").0;
     base.layers.push(Layer {
         roughness: Some(0.8),
         metallic: Some(0.1),
         invert: true,
         ..layer(solid([0.9, 0.5, 0.2]), vec![Mask::Dir([0.0, 0.0, 1.0]), Mask::Height(-1.0, 0.5), Mask::Boxed([-1.0; 3], [1.0; 3]), Mask::Noise(0.3), Mask::Sphere([0.0; 3], 0.5)])
     });
-    let json = serde_json::to_string(&base).unwrap();
-    let back: Texture = serde_json::from_str(&json).unwrap();
+    let json = serde_json::to_string(&base).expect("test setup");
+    let back: Texture = serde_json::from_str(&json).expect("test setup");
     assert_eq!(back, base);
     assert_eq!(back.layers.len(), 1);
 
     // plain textures without a `layers` key still load, with no layers
-    let mut plain = serde_json::to_value(texture::preset("wood").unwrap().0).unwrap();
-    plain.as_object_mut().unwrap().remove("layers");
-    let old: Texture = serde_json::from_value(plain).unwrap();
+    let mut plain = serde_json::to_value(texture::preset("wood").expect("test setup").0).expect("test setup");
+    plain.as_object_mut().expect("test setup").remove("layers");
+    let old: Texture = serde_json::from_value(plain).expect("test setup");
     assert!(old.layers.is_empty());
 }

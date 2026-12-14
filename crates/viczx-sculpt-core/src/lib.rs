@@ -39,6 +39,7 @@ pub mod selector;
 pub(crate) mod simd;
 pub mod spatial;
 pub mod step_brep;
+pub mod texexpr;
 pub mod texture;
 pub mod units;
 pub mod uv;

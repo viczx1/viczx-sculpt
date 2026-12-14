@@ -1244,7 +1244,7 @@ fn render_framebuffer(
                             + 0.16 * (0.5 + 0.5 * nv.z)
                             + 0.52 * nv.dot(key_dir).max(0.0)
                             + 0.18 * nv.dot(fill_dir).max(0.0)) as f32;
-                        [0, 1, 2].map(|k| ((base[k] * lum + t.emissive[k]) * 255.0).clamp(0.0, 255.0) as u8)
+                        [0, 1, 2].map(|k| ((base[k] * lum + t.emissive[k] + s.glow[k]) * 255.0).clamp(0.0, 255.0) as u8)
                     });
                 } else if t.is_smooth {
                     let shade = |nv: Vec3| -> [f32; 3] {

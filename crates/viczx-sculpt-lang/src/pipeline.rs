@@ -763,8 +763,8 @@ fn allowed_pipe_kwargs(op_name: &str) -> Option<&'static [&'static str]> {
         "anim" => &["fps", "keys"],
         "rig" | "pose" => &[],
         "uv_box" => &["scale"],
-        "paint" => &["preset", "pattern", "colors", "scale", "stretch", "warp", "grain", "bump", "seed", "res", "roughness", "metallic", "rough_var", "faces", "tag"],
-        "layer" => &["preset", "pattern", "colors", "mask", "opacity", "soft", "invert", "scale", "stretch", "warp", "grain", "bump", "seed", "roughness", "metallic", "rough_var"],
+        "paint" => &["preset", "pattern", "colors", "scale", "stretch", "warp", "grain", "bump", "seed", "res", "roughness", "metallic", "rough_var", "faces", "tag", "expr"],
+        "layer" => &["preset", "pattern", "colors", "mask", "opacity", "soft", "invert", "scale", "stretch", "warp", "grain", "bump", "seed", "roughness", "metallic", "rough_var", "expr"],
         "blend" => &["k", "res", "cut", "tris"],
         "displace" => &["amp", "scale", "seed", "octaves"],
         "rock" => &["r", "radius", "segs", "seed", "rough", "rot", "rotate", "at", "center", "z0"],
@@ -862,6 +862,8 @@ fn finish_skin(m: PolyMesh, tris: Option<&Val>, op_id: u32, ctx: &str) -> Result
 fn texture_from_args(pos: &[Val], kw: &HashMap<String, Val>, ctx: &str) -> Result<(viczx_sculpt_core::texture::Texture, f32, f32), String> {
     use viczx_sculpt_core::texture::{preset, Pattern, PRESET_NAMES};
     let name = kw.get("preset").or_else(|| pos.first()).map(|v| v.as_str(ctx)).transpose()?.unwrap_or("noise");
+    let expr = kw.get("expr").map(|v| v.as_str(ctx)).transpose()?;
+    let has_base = kw.get("preset").or_else(|| pos.first()).is_some() || kw.get("pattern").is_some();
     let (mut tex, mut roughness, mut metallic) = match preset(name) {
         Some(p) => p,
         None => match (Pattern::parse(name), preset("noise")) {
@@ -927,6 +929,20 @@ fn texture_from_args(pos: &[Val], kw: &HashMap<String, Val>, ctx: &str) -> Resul
     }
     if let Some(v) = num("metallic")? {
         metallic = v.clamp(0.0, 1.0) as f32;
+    }
+    if let Some(src) = expr {
+        if !has_base {
+            // expression-only texture: a flat base that the expression paints over
+            tex.pattern = Pattern::Solid;
+            tex.colors = vec![[0.8, 0.8, 0.8]];
+            tex.grain = 0.0;
+            tex.warp = 0.0;
+            tex.bump = 0.0;
+            tex.rough_var = 0.0;
+            roughness = 0.5;
+            metallic = 0.0;
+        }
+        tex.set_expr(src).map_err(|e| format!("{ctx}: {e}"))?;
     }
     Ok((tex, roughness, metallic))
 }
