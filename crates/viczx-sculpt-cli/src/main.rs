@@ -38,9 +38,9 @@ fn print_help() {
         "viczx-sculpt {VERSION} — pure-Rust headless 3D polyhedral modeling engine for AI agents\n\
          \n\
          USAGE:\n\
-           viczx-sculpt eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [file|-]\n\
-           viczx-sculpt lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [file|-]\n\
-           viczx-sculpt render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] --out preview.png [file|-]\n\
+           viczx-sculpt eval [--scene] [--out FILE] [--render PNG] [--view VIEW] [--size 512] [--draw SVG] [--unit UNIT] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--critique] [--profile general|mechanical|print] [--raw-box] [--pivot origin|center|base] [--smooth DEG] [--json] [--dialect pipe|compact] [--max-faces N] [--max-import-mb N] [--turntable N] [file|-]\n\
+           viczx-sculpt lint [--unit UNIT] [--profile general|mechanical|print] [--strict|--no-strict] [--no-fs] [--allow-import-dir DIR] [--raw-box] [--contact-tolerance LEN] [--report-disjoint] [--json] [--dialect pipe|compact] [--max-faces N] [--max-import-mb N] [file|-]\n\
+           viczx-sculpt render [--scene] [--no-fs] [--allow-import-dir DIR] [--size 512] [--view quad|front|back|right|left|top|iso] [--turntable N] [--max-faces N] [--max-import-mb N] --out preview.png [file|-]\n\
            viczx-sculpt draw [--scene] [--no-fs] [--allow-import-dir DIR] --out blueprint.svg [file|-]\n\
            viczx-sculpt inspect [--unit m|cm|mm|um|in|ft] [--yup|--no-yup] [--json] <file.(glb|obj|stl)>\n\
            viczx-sculpt spec [--dialect pipe|compact] [--topic deform|curves|uv|remesh|scene] [--gbnf]\n\
@@ -66,6 +66,10 @@ fn print_help() {
            --json                Emit machine-readable JSON observation to stdout\n\
            --pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n\
            --smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\
+           --turntable N         Write N PNGs <stem>_000.png .. orbiting Z at 25 deg elevation (needs --render/--out PNG)\n\
+           --max-faces N         Max faces per part and per imported mesh (default: 200000; env VICZX_SCULPT_MAX_FACES)\n\
+           --max-import-mb N     Max import file size in MB (default: 32; env VICZX_SCULPT_MAX_IMPORT_MB)\n\
+                                 Flags override the env vars.\n\
          \n\
          EXAMPLES:\n\
            viczx-sculpt eval --scene --out scene.glb --render preview.png scene.sculta\n\
@@ -81,6 +85,7 @@ fn print_help() {
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    apply_env_limits();
     if args.is_empty() || args[0] == "-h" || args[0] == "--help" || args[0] == "help" {
         print_help();
         return;
@@ -280,6 +285,7 @@ fn main() {
     let mut render_size: usize = 512;
     let mut render_view: String = "quad".into();
     let mut camera_path = None;
+    let mut turntable_count: Option<usize> = None;
     let mut preset_option = false;
     let mut in_file: Option<String> = None;
 
@@ -454,6 +460,33 @@ fn main() {
                 });
                 i += 2;
             }
+            "--max-faces" => {
+                if i + 1 >= args.len() {
+                    eprintln!("ERR: --max-faces requires a positive integer");
+                    process::exit(2);
+                }
+                let n = parse_limit_value("--max-faces", &args[i + 1]);
+                viczx_sculpt_core::import::set_import_limits(None, Some(n));
+                i += 2;
+            }
+            "--max-import-mb" => {
+                if i + 1 >= args.len() {
+                    eprintln!("ERR: --max-import-mb requires a positive integer");
+                    process::exit(2);
+                }
+                let mb = parse_limit_value("--max-import-mb", &args[i + 1]);
+                viczx_sculpt_core::import::set_import_limits(Some(mb.saturating_mul(1024 * 1024)), None);
+                i += 2;
+            }
+            "--turntable" => {
+                let n = args.get(i + 1).and_then(|v| v.parse::<usize>().ok()).filter(|n| (1..=360).contains(n));
+                let Some(n) = n else {
+                    eprintln!("ERR: --turntable requires a frame count in 1..=360");
+                    process::exit(2);
+                };
+                turntable_count = Some(n);
+                i += 2;
+            }
             "--smooth" => {
                 let deg = args.get(i + 1).and_then(|v| v.parse::<f64>().ok()).filter(|d| d.is_finite() && *d >= 0.0);
                 let Some(deg) = deg else {
@@ -478,6 +511,14 @@ fn main() {
         }
     }
 
+    if turntable_count.is_some() && render_path.is_none() {
+        eprintln!("ERR: --turntable requires --render PNG (or --out PNG)");
+        process::exit(2);
+    }
+    if turntable_count.is_some() && camera_path.is_some() {
+        eprintln!("ERR: --turntable cannot be combined with --camera");
+        process::exit(2);
+    }
     if is_render_cmd && render_path.is_none() {
         eprintln!("ERR: `viczx-sculpt render` requires `--out preview.png`");
         process::exit(2);
@@ -569,7 +610,9 @@ fn main() {
                 }
             }
             if let Some(ref png) = render_path {
-                let res = if let Some(ref path) = camera_path {
+                let res = if let Some(n) = turntable_count {
+                    camera::turntable(&scene, export_scene, png, n, render_size)
+                } else if let Some(ref path) = camera_path {
                     camera::render(&scene, export_scene, path, png)
                 } else if export_scene {
                     scene.render_preview_scene_view(png, render_size, &render_view)
@@ -651,6 +694,28 @@ fn main() {
             process::exit(1);
         }
     }
+}
+
+/// Parse a positive integer limit flag/env value or exit with a usage error.
+fn parse_limit_value(flag: &str, raw: &str) -> usize {
+    match raw.trim().parse::<usize>() {
+        Ok(n) if n > 0 => n,
+        _ => {
+            eprintln!("ERR: invalid {flag} '{raw}': expected positive integer");
+            process::exit(2);
+        }
+    }
+}
+
+/// Apply `VICZX_SCULPT_MAX_FACES` / `VICZX_SCULPT_MAX_IMPORT_MB` (command-line flags override these).
+fn apply_env_limits() {
+    let faces = std::env::var("VICZX_SCULPT_MAX_FACES")
+        .ok()
+        .map(|v| parse_limit_value("VICZX_SCULPT_MAX_FACES", &v));
+    let bytes = std::env::var("VICZX_SCULPT_MAX_IMPORT_MB")
+        .ok()
+        .map(|v| parse_limit_value("VICZX_SCULPT_MAX_IMPORT_MB", &v).saturating_mul(1024 * 1024));
+    viczx_sculpt_core::import::set_import_limits(bytes, faces);
 }
 
 /// Exit with a usage error unless `path` ends in `.{ext}` (any case): the render path always

@@ -17,3 +17,59 @@ pub fn render(scene: &Scene, all: bool, path: &Path, png: &Path) -> Result<(), S
     let image = render_camera_png_bytes(&mesh, &camera).map_err(SceneError::OpFailed)?;
     fs::write(png, image).map_err(|e| SceneError::OpFailed(format!("write {}: {e}", png.display())))
 }
+
+/// Write `frames` square PNGs (`<stem>_000.png` ..) orbiting the model about Z at a fixed 25 degree elevation.
+pub fn turntable(scene: &Scene, all: bool, png: &Path, frames: usize, size: usize) -> Result<(), SceneError> {
+    const FOV_Y_DEG: f64 = 35.0;
+    const ELEVATION_DEG: f64 = 25.0;
+    let mesh = if all {
+        scene.merged_scene_mesh()?
+    } else {
+        scene.merged_mesh(None)?
+    };
+    if mesh.verts.is_empty() {
+        return Err(SceneError::OpFailed("turntable: mesh has no vertices".into()));
+    }
+    let (mut lo, mut hi) = ([f64::INFINITY; 3], [f64::NEG_INFINITY; 3]);
+    for v in &mesh.verts {
+        for (k, c) in [v.x, v.y, v.z].into_iter().enumerate() {
+            lo[k] = lo[k].min(c);
+            hi[k] = hi[k].max(c);
+        }
+    }
+    let center = [0, 1, 2].map(|k| 0.5 * (lo[k] + hi[k]));
+    let radius = [0, 1, 2]
+        .map(|k| 0.5 * (hi[k] - lo[k]))
+        .iter()
+        .map(|h| h * h)
+        .sum::<f64>()
+        .sqrt()
+        .max(1e-9);
+    // Distance so a bounding sphere of `radius` fits the vertical field of view, with a small margin.
+    let distance = radius / (FOV_Y_DEG.to_radians() * 0.5).sin() * 1.1;
+    let el = ELEVATION_DEG.to_radians();
+    let stem = png.file_stem().and_then(|s| s.to_str()).unwrap_or("turntable");
+    let dir = png.parent().unwrap_or_else(|| Path::new(""));
+    for i in 0..frames {
+        let az = std::f64::consts::TAU * i as f64 / frames as f64;
+        let eye = [
+            center[0] + distance * el.cos() * az.cos(),
+            center[1] + distance * el.cos() * az.sin(),
+            center[2] + distance * el.sin(),
+        ];
+        let camera = Camera {
+            eye,
+            target: center,
+            up: [0.0, 0.0, 1.0],
+            width: size,
+            height: size,
+            ortho_height: None,
+            fov_y_degrees: Some(FOV_Y_DEG),
+        };
+        let image = render_camera_png_bytes(&mesh, &camera).map_err(SceneError::OpFailed)?;
+        let path = dir.join(format!("{stem}_{i:03}.png"));
+        fs::write(&path, image)
+            .map_err(|e| SceneError::OpFailed(format!("write {}: {e}", path.display())))?;
+    }
+    Ok(())
+}
