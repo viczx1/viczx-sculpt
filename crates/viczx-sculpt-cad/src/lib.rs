@@ -111,7 +111,7 @@ pub fn load_cad_bytes_with_roots(
             let mesh = import_mesh_bytes(bytes, ext).map_err(CadError::InvalidGeometry)?;
             Ok(LoadedCadInput::Mesh(mesh))
         }
-        "viczx-sculpt" | "" => {
+        "sculta" | "viczx-sculpt" | "" => {
             let src = std::str::from_utf8(bytes)
                 .map_err(|e| CadError::Lang(format!("non-UTF8 viczx-sculpt script: {e}")))?;
             eval_viczx_sculpt_scene(src, roots)

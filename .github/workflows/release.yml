@@ -29,9 +29,11 @@ jobs:
             target: aarch64-apple-darwin
             exe: ""
           - name: macos-x86_64
-            os: macos-13
+            # GitHub retired the Intel macOS images: cross-build on Apple Silicon
+            os: macos-14
             target: x86_64-apple-darwin
             exe: ""
+            cross: true
           - name: linux-x86_64
             os: ubuntu-latest
             target: x86_64-unknown-linux-musl
@@ -52,6 +54,7 @@ jobs:
         run: cargo build --locked --release --target ${{ matrix.target }} -p viczx-sculpt-cli -p viczx-sculpt-mcp
 
       - name: Smoke test
+        if: ${{ !matrix.cross }}
         shell: bash
         run: |
           bin="target/${{ matrix.target }}/release/viczx-sculpt${{ matrix.exe }}"

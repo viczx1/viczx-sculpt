@@ -776,7 +776,7 @@ fn looks_like_file_path(input: &str) -> bool {
     if let Some(ext) = Path::new(trimmed).extension().and_then(|s| s.to_str()) {
         if matches!(
             ext.to_ascii_lowercase().as_str(),
-            "viczx-sculpt" | "stl" | "obj" | "glb" | "3mf" | "step" | "stp"
+            "sculta" | "viczx-sculpt" | "stl" | "obj" | "glb" | "3mf" | "step" | "stp"
         ) {
             return true;
         }
@@ -841,7 +841,7 @@ pub fn load_input_path_with_roots(path_or_stdin: &str, roots: &[PathBuf]) -> Res
         .unwrap_or("viczx_sculpt_part");
 
     match ext.as_str() {
-        "viczx-sculpt" => {
+        "sculta" | "viczx-sculpt" => {
             let src = std::fs::read_to_string(path)?;
             load_viczx_sculpt_script_with_roots(&src, stem, roots)
         }

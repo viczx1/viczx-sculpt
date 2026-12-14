@@ -667,7 +667,7 @@ def main() -> int:
 
     ok = True
     if args.suite:
-        viczx_sculpt_bin = resolve_viczx_sculpt_bin(args.sculta)
+        viczx_sculpt_bin = resolve_viczx_sculpt_bin(args.viczx_sculpt)
         ok &= run_suite(viczx_sculpt_bin, args.out_dir)
 
     for path in args.files:
