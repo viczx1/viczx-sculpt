@@ -2759,6 +2759,9 @@ impl<'a> Parser<'a> {
                 if meshes.is_empty() {
                     return Ok(Arc::new(first));
                 }
+                if first.open_surface || meshes.iter().any(|m| m.open_surface) {
+                    return Err(format!("{ctx}: open surfaces cannot be merged into a solid; keep them as separate parts"));
+                }
                 let op_id = self.scene.next_op();
                 viczx_sculpt_core::boolean::boolean_batch(&first, &meshes, BoolOp::Union, None, op_id)
                     .map(Arc::new)
