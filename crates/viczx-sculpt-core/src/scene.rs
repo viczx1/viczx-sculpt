@@ -195,6 +195,30 @@ pub struct Scene {
     pub eval_warnings: Vec<String>,
     /// Lint findings the script declared intended: `(kind, part pattern, other part pattern)`.
     pub allowances: Vec<(String, String, Option<String>)>,
+    /// Camera declared with `camera(...)`; exported as a glTF perspective camera node when set.
+    pub camera: Option<SceneCamera>,
+    /// Lights declared with `light(...)`; exported as `KHR_lights_punctual` nodes.
+    pub lights: Vec<SceneLight>,
+}
+
+/// Perspective camera for GLB export. Positions are scene units (Z-up); `fov_deg` is the vertical field of view.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct SceneCamera {
+    pub at: [f64; 3],
+    pub look: [f64; 3],
+    pub fov_deg: f64,
+}
+
+/// Punctual light for GLB export (`KHR_lights_punctual`). `kind` is `sun`, `point` or `spot`.
+/// `angle_deg` is the full cone angle of a spot light.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SceneLight {
+    pub kind: String,
+    pub at: [f64; 3],
+    pub look: [f64; 3],
+    pub color: [f64; 3],
+    pub intensity: f64,
+    pub angle_deg: f64,
 }
 
 impl Default for Scene {
@@ -240,6 +264,8 @@ impl Scene {
             query_notes: Vec::new(),
             eval_warnings: Vec::new(),
             allowances: Vec::new(),
+            camera: None,
+            lights: Vec::new(),
         }
     }
 
@@ -438,6 +464,21 @@ impl Scene {
     }
 
     /// Load a mesh from attached in-memory assets or (if `allow_fs_import`) from disk.
+    /// Read raw bytes of an uploaded asset key or a filesystem file, using the same
+    /// permission checks as `load(...)` (sandbox flag, allowed roots, canonicalisation).
+    pub fn load_asset_bytes(&self, path_or_key: &str) -> Result<Vec<u8>, String> {
+        const MAX_ASSET_BYTES: u64 = 64 * 1024 * 1024;
+        if let Some(bytes) = self.assets.get(path_or_key) {
+            return Ok(bytes.clone());
+        }
+        let path = self.resolve_import_path(path_or_key)?;
+        let len = std::fs::metadata(&path).map_err(|e| format!("cannot read '{path_or_key}': {e}"))?.len();
+        if len > MAX_ASSET_BYTES {
+            return Err(format!("'{path_or_key}' exceeds {MAX_ASSET_BYTES} bytes"));
+        }
+        std::fs::read(&path).map_err(|e| format!("cannot read '{path_or_key}': {e}"))
+    }
+
     pub fn load_asset_mesh(&self, path_or_key: &str) -> Result<PolyMesh, String> {
         self.load_asset_mesh_with_opts(path_or_key, None)
     }
@@ -640,7 +681,7 @@ impl Scene {
         if self.export_settings.pivot != crate::mesh::Pivot::Origin || self.parts.values().any(|e| e.mesh.pivot.is_some()) {
             opts.deduplicate = false;
         }
-        let glb = crate::export::write_scene_glb_bytes_with_options(&nodes, self.unit, opts)
+        let glb = crate::export::write_scene_glb_bytes_with_lights(&nodes, self.unit, opts, self.camera, &self.lights)
             .map_err(SceneError::OpFailed)?;
         let extras: Vec<(&str, serde_json::Value)> = self
             .parts

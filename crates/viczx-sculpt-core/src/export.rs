@@ -744,6 +744,71 @@ pub fn write_scene_glb_bytes_with_options(
     unit: Unit,
     opts: crate::instancing::GlbSceneOptions,
 ) -> Result<Vec<u8>, String> {
+    write_scene_glb_bytes_with_lights(nodes, unit, opts, None, &[])
+}
+
+/// Node translation and quaternion (`[x, y, z, w]`; glTF Y-up when `yup`) that orient a node whose
+/// local -Z axis (camera view, spot and sun direction) points from `at` towards `look`.
+/// Scene positions are Z-up and scaled by `k` (metres per unit), like the mesh vertices.
+fn gltf_look_pose(at: [f64; 3], look: [f64; 3], yup: bool, k: f64) -> ([f32; 3], [f32; 4]) {
+    let conv = |p: [f64; 3]| -> [f64; 3] {
+        let q = if yup { [p[0], p[2], -p[1]] } else { p };
+        [q[0] * k, q[1] * k, q[2] * k]
+    };
+    let (pos, tgt) = (conv(at), conv(look));
+    let f_raw = [tgt[0] - pos[0], tgt[1] - pos[1], tgt[2] - pos[2]];
+    let f_len = (f_raw[0] * f_raw[0] + f_raw[1] * f_raw[1] + f_raw[2] * f_raw[2]).sqrt();
+    let fwd = if f_len < 1e-12 { [0.0, 0.0, -1.0] } else { [f_raw[0] / f_len, f_raw[1] / f_len, f_raw[2] / f_len] };
+    let cross = |a: [f64; 3], b: [f64; 3]| [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    let unit_vec = |v: [f64; 3]| {
+        let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt().max(1e-12);
+        [v[0] / l, v[1] / l, v[2] / l]
+    };
+    let back = [-fwd[0], -fwd[1], -fwd[2]];
+    let up_ref = if yup { [0.0, 1.0, 0.0] } else { [0.0, 0.0, 1.0] };
+    let alt_ref = if yup { [0.0, 0.0, 1.0] } else { [0.0, 1.0, 0.0] };
+    let mut right_raw = cross(up_ref, back);
+    if right_raw.iter().map(|c| c * c).sum::<f64>() < 1e-18 {
+        right_raw = cross(alt_ref, back);
+    }
+    let right = unit_vec(right_raw);
+    let up = cross(back, right);
+    // Rotation matrix with columns right, up, back (row-major m[row][col]).
+    let m = [
+        [right[0], up[0], back[0]],
+        [right[1], up[1], back[1]],
+        [right[2], up[2], back[2]],
+    ];
+    let trace = m[0][0] + m[1][1] + m[2][2];
+    let (x, y, z, w) = if trace > 0.0 {
+        let s = (trace + 1.0).sqrt() * 2.0;
+        ((m[2][1] - m[1][2]) / s, (m[0][2] - m[2][0]) / s, (m[1][0] - m[0][1]) / s, 0.25 * s)
+    } else if m[0][0] > m[1][1] && m[0][0] > m[2][2] {
+        let s = (1.0 + m[0][0] - m[1][1] - m[2][2]).sqrt() * 2.0;
+        (0.25 * s, (m[0][1] + m[1][0]) / s, (m[0][2] + m[2][0]) / s, (m[2][1] - m[1][2]) / s)
+    } else if m[1][1] > m[2][2] {
+        let s = (1.0 + m[1][1] - m[0][0] - m[2][2]).sqrt() * 2.0;
+        ((m[0][1] + m[1][0]) / s, 0.25 * s, (m[1][2] + m[2][1]) / s, (m[0][2] - m[2][0]) / s)
+    } else {
+        let s = (1.0 + m[2][2] - m[0][0] - m[1][1]).sqrt() * 2.0;
+        ((m[0][2] + m[2][0]) / s, (m[1][2] + m[2][1]) / s, 0.25 * s, (m[1][0] - m[0][1]) / s)
+    };
+    (
+        [pos[0] as f32, pos[1] as f32, pos[2] as f32],
+        [x as f32, y as f32, z as f32, w as f32],
+    )
+}
+
+/// Like `write_scene_glb_bytes_with_options`, plus an optional perspective `camera` and punctual
+/// `lights` (`KHR_lights_punctual`) placed as scene-root nodes. With no camera and no lights the
+/// output is identical to `write_scene_glb_bytes_with_options`.
+pub fn write_scene_glb_bytes_with_lights(
+    nodes: &[crate::instancing::SceneExportNode<'_>],
+    unit: Unit,
+    opts: crate::instancing::GlbSceneOptions,
+    camera: Option<crate::scene::SceneCamera>,
+    lights: &[crate::scene::SceneLight],
+) -> Result<Vec<u8>, String> {
     use crate::instancing::{
         choose_scene_pack_strategy, deduplicate_scene_nodes, partition_spatial_cells,
         ClusterPackFeatures, DedupInstance, ScenePackStrategy,
@@ -885,12 +950,17 @@ pub fn write_scene_glb_bytes_with_options(
             if has_mats {
                 let mat = &mesh.materials[p.gid];
                 let textured = maps.filter(|_| mat.texture.is_some());
+                // Encoded image material (`mat(image=...)` or imported GLB) needs UVs to be sampled.
+                let image = mat.image.as_ref().filter(|_| textured.is_none() && !p.uvs.is_empty());
                 let mut key = gltf_material_dedup_key(mat);
                 if mesh.open_surface {
                     key.push_str(":open");
                 }
                 if let Some(t) = textured {
                     key.push_str(&format!(":atlas{}", t[0]));
+                }
+                if let Some(img) = image {
+                    key.push_str(&format!(":img{:x}", std::sync::Arc::as_ptr(img) as usize));
                 }
                 let mslot = *mat_dedup.entry(key).or_insert_with(|| {
                     let idx = gltf_materials.len();
@@ -906,6 +976,21 @@ pub fn write_scene_glb_bytes_with_options(
                         pbr["baseColorTexture"] = serde_json::json!({"index": base});
                         pbr["metallicRoughnessTexture"] = serde_json::json!({"index": rough_metal});
                         json["normalTexture"] = serde_json::json!({"index": normal});
+                    }
+                    if let Some(img) = image {
+                        while (bin.len() & 3) != 0 { bin.push(0); }
+                        let off = bin.len();
+                        bin.extend_from_slice(img);
+                        let bv = bviews.len();
+                        bviews.push(serde_json::json!({"buffer":0,"byteOffset":off,"byteLength":img.len()}));
+                        let mime = mat
+                            .image_mime
+                            .as_deref()
+                            .or_else(|| crate::mesh::sniff_image_mime(img))
+                            .unwrap_or("image/png");
+                        images.push(serde_json::json!({"bufferView":bv,"mimeType":mime}));
+                        textures.push(serde_json::json!({"source": images.len() - 1}));
+                        json["pbrMetallicRoughness"]["baseColorTexture"] = serde_json::json!({"index": textures.len() - 1});
                     }
                     gltf_materials.push(json);
                     idx
@@ -1202,6 +1287,55 @@ pub fn write_scene_glb_bytes_with_options(
         }
     }
 
+    // Declared camera: one perspective camera node, yfov in radians.
+    let mut camera_root: Option<serde_json::Value> = None;
+    if let Some(cam) = camera {
+        let (t, q) = gltf_look_pose(cam.at, cam.look, opts.yup, k);
+        let node_idx = gltf_nodes.len();
+        gltf_nodes.push(serde_json::json!({
+            "name": "camera",
+            "camera": 0,
+            "translation": t,
+            "rotation": q
+        }));
+        root_node_indices.push(node_idx);
+        camera_root = Some(serde_json::json!({
+            "type": "perspective",
+            "perspective": {"yfov": cam.fov_deg.to_radians(), "znear": 0.01}
+        }));
+    }
+
+    // Declared lights: KHR_lights_punctual definitions plus one node per light (-Z points along the light).
+    let mut light_defs: Vec<serde_json::Value> = Vec::with_capacity(lights.len());
+    for (li, light) in lights.iter().enumerate() {
+        let (t, q) = gltf_look_pose(light.at, light.look, opts.yup, k);
+        let (ltype, extra) = match light.kind.as_str() {
+            "sun" => ("directional", None),
+            "spot" => {
+                let outer = (light.angle_deg.clamp(1.0, 179.0) * 0.5).to_radians();
+                ("spot", Some(serde_json::json!({"innerConeAngle": outer * 0.8, "outerConeAngle": outer})))
+            }
+            _ => ("point", None),
+        };
+        let mut def = serde_json::json!({
+            "type": ltype,
+            "color": light.color,
+            "intensity": light.intensity
+        });
+        if let Some(spot) = extra {
+            def["spot"] = spot;
+        }
+        light_defs.push(def);
+        let node_idx = gltf_nodes.len();
+        gltf_nodes.push(serde_json::json!({
+            "name": format!("light_{}_{li}", light.kind),
+            "translation": t,
+            "rotation": q,
+            "extensions": {"KHR_lights_punctual": {"light": li}}
+        }));
+        root_node_indices.push(node_idx);
+    }
+
     if gltf_nodes.is_empty() || root_node_indices.is_empty() {
         return Err("scene had no non-empty meshes to export".into());
     }
@@ -1219,6 +1353,13 @@ pub fn write_scene_glb_bytes_with_options(
     });
     if !gltf_materials.is_empty() {
         root["materials"] = serde_json::json!(gltf_materials);
+    }
+    if let Some(cam_node) = camera_root {
+        root["cameras"] = serde_json::json!([cam_node]);
+    }
+    if !lights.is_empty() {
+        used_extensions.insert("KHR_lights_punctual");
+        root["extensions"] = serde_json::json!({"KHR_lights_punctual": {"lights": light_defs}});
     }
     if !images.is_empty() {
         root["images"] = serde_json::json!(images);

@@ -767,6 +767,14 @@ fn read_glb_geometry(
                 None
             };
 
+            // Optional TEXCOORD_0 (float, or normalized unsigned byte/short VEC2). glTF V points down,
+            // so the stored value is 1 - v (the exporter writes 1 - v back).
+            let local_uvs: Option<Vec<[f32; 2]>> = prim
+                .get("attributes")
+                .and_then(|a| a.get("TEXCOORD_0"))
+                .and_then(|v| v.as_u64())
+                .and_then(|ai| read_glb_uv_accessor(accessors, buffer_views, bin, ai as usize, pos_count));
+
             // Optional PBR material
             let mat_slot: Option<u16> = prim
                 .get("material")
@@ -826,6 +834,10 @@ fn read_glb_geometry(
                         .and_then(|v| v.as_bool())
                         .unwrap_or(false);
                     let name = mval.get("name").and_then(|v| v.as_str()).unwrap_or("imported_mat").to_string();
+                    let (image, image_mime) = match glb_base_color_image(&gltf, mval, bin) {
+                        Some((bytes, mime)) => (Some(std::sync::Arc::new(bytes)), Some(mime)),
+                        None => (None, None),
+                    };
                     // Slot 0 stays the default material so primitives without one keep it (#187).
                     if out.materials.is_empty() {
                         out.materials.push(Material::default());
@@ -842,6 +854,8 @@ fn read_glb_geometry(
                         ior,
                         double_sided,
                         texture: None,
+                        image,
+                        image_mime,
                     });
                     mat_map.insert(mi, slot);
                     Some(slot)
@@ -911,6 +925,9 @@ fn read_glb_geometry(
                     if let Some(ref cols) = local_colors {
                         out.faces[fi].colors = vec![cols[col_ord[0]], cols[col_ord[1]], cols[col_ord[2]]];
                     }
+                    if let Some(ref uvs) = local_uvs {
+                        out.faces[fi].uvs = vec![uvs[col_ord[0]], uvs[col_ord[1]], uvs[col_ord[2]]];
+                    }
                 }
             }
         }
@@ -948,6 +965,75 @@ fn read_glb_geometry(
 
 /// Load the active scene as named CAD parts from a binary glTF file.
 /// Drop the reserved default material slot (#187) when every face has a real material.
+/// Read a `VEC2` TEXCOORD accessor with `count` entries; returns `(u, 1 - v)` per vertex.
+fn read_glb_uv_accessor(
+    accessors: &[Value],
+    buffer_views: &[Value],
+    bin: &[u8],
+    acc_i: usize,
+    count: usize,
+) -> Option<Vec<[f32; 2]>> {
+    let acc = accessors.get(acc_i)?;
+    if acc.get("type")?.as_str()? != "VEC2" || acc.get("count")?.as_u64()? as usize != count || count == 0 {
+        return None;
+    }
+    let ctype = acc.get("componentType")?.as_u64()?;
+    let (comp, scale) = match ctype {
+        5126 => (4usize, 1.0f32),
+        5121 => (1, 1.0 / 255.0),
+        5123 => (2, 1.0 / 65535.0),
+        _ => return None,
+    };
+    let bv = buffer_views.get(acc.get("bufferView")?.as_u64()? as usize)?;
+    let bv_off = bv.get("byteOffset").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+    let acc_off = acc.get("byteOffset").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+    let elem = 2 * comp;
+    let stride = bv.get("byteStride").and_then(|v| v.as_u64()).map_or(elem, |s| s as usize);
+    if stride < elem {
+        return None;
+    }
+    let start = bv_off.checked_add(acc_off)?;
+    let end = start.checked_add((count - 1).checked_mul(stride)?)?.checked_add(elem)?;
+    if end > bin.len() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(count);
+    for i in 0..count {
+        let base = start + i * stride;
+        let mut uv = [0.0f32; 2];
+        for (k, c) in uv.iter_mut().enumerate() {
+            let o = base + k * comp;
+            *c = match ctype {
+                5126 => f32::from_le_bytes([bin[o], bin[o + 1], bin[o + 2], bin[o + 3]]),
+                5121 => bin[o] as f32 * scale,
+                _ => u16::from_le_bytes([bin[o], bin[o + 1]]) as f32 * scale,
+            };
+        }
+        out.push([uv[0], 1.0 - uv[1]]);
+    }
+    Some(out)
+}
+
+/// Encoded base-colour image (bytes, MIME type) referenced through a glTF material's
+/// `baseColorTexture` and stored in a GLB `bufferView`. External and data URIs are not read.
+fn glb_base_color_image(gltf: &Value, mval: &Value, bin: &[u8]) -> Option<(Vec<u8>, String)> {
+    let tex_i = mval.get("pbrMetallicRoughness")?.get("baseColorTexture")?.get("index")?.as_u64()? as usize;
+    let src = gltf.get("textures")?.as_array()?.get(tex_i)?.get("source")?.as_u64()? as usize;
+    let img = gltf.get("images")?.as_array()?.get(src)?;
+    let bv_i = img.get("bufferView")?.as_u64()? as usize;
+    let bv = gltf.get("bufferViews")?.as_array()?.get(bv_i)?;
+    let off = bv.get("byteOffset").and_then(|v| v.as_u64()).unwrap_or(0) as usize;
+    let len = bv.get("byteLength")?.as_u64()? as usize;
+    let bytes = bin.get(off..off.checked_add(len)?)?;
+    let mime = img
+        .get("mimeType")
+        .and_then(|v| v.as_str())
+        .map(str::to_string)
+        .or_else(|| crate::mesh::sniff_image_mime(bytes).map(str::to_string))
+        .unwrap_or_else(|| "image/png".to_string());
+    Some((bytes.to_vec(), mime))
+}
+
 fn drop_unused_default_slot(out: &mut PolyMesh) {
     if !out.materials.is_empty() && out.faces.iter().all(|f| f.mat_id != 0) {
         out.materials.remove(0);
