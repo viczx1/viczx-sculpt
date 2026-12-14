@@ -11,6 +11,8 @@ serde_json = "1.0"
 thiserror = "2.0"
 smallvec = { version = "1.16", features = ["serde"] }
 ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
+png = { version = "0.18.1", default-features = false }
+jpeg-decoder = { version = "0.3.2", default-features = false }
 
 [lints]
 workspace = true
