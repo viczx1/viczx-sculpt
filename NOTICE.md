@@ -35,6 +35,12 @@ See `LICENSE`. All original copyright remains with its authors.
 - `allow(kind, part, other)` marks intended overlaps, gaps, thin parts and separate shells; three or more identical
   shells in one part no longer warn; the contact check covers eight times as many pairs.
 - Booleans that would leave open edges are retried once in a mirrored frame (fixes wrong-nebula/sculta#161).
+- Layered painting: `layer(...)` with masks (up/down/side, direction, height, sphere/box regions, cavity, edges,
+  noise), a texture expression language (`paint(expr=...)`, `layer(expr=...)`), and photo projection
+  (`layer("image", image=, project=)`, PNG/JPEG through `png` and `jpeg-decoder`). Emissive maps in `.glb`.
+- `viczx-sculpt paint model.glb script --out out.glb` textures existing models; `--uv-map` and `--bake-dir` export
+  the UV layout and the baked texture images.
+- `stick(base, dir=)` seats small parts on a surface; `add()` warns when the added shape is buried.
 
 The prebuilt WebAssembly module of the original is not included: it did not contain these changes.
 Rebuild it with `npm run build:wasm` (needs the wasm32 target) before publishing an npm package.

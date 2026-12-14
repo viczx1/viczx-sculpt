@@ -1,9 +1,10 @@
-# viczx-sculpt
+# viczx-sculpt: text-to-3D modelling engine for AI agents
 
-**Write a few lines of text, get a real 3D model.** viczx-sculpt is a small (about 4 MB) 3D modelling engine
-built for AI agents and for people who would rather describe a model than drag vertices. It makes smooth
-organic shapes, textures them from code, rigs and animates them, and exports files that open in Blender,
-game engines, slicers and CAD tools. It needs no GPU and no Blender install.
+**Write a few lines of text, get a real 3D model.** viczx-sculpt is a small (about 4 MB) open-source 3D modelling
+engine, written in Rust, built for AI agents (it ships an MCP server) and for people who would rather describe a
+model than drag vertices. It makes smooth organic shapes, generates PBR textures from code or projected photos,
+rigs and animates models, and exports glTF/GLB, OBJ, STL, 3MF, STEP and DXF files that open in Blender, Godot,
+Unity, Unreal, slicers and CAD tools. It needs no GPU and no Blender install.
 
 <p align="center">
   <img src="assets/showcase/fox_blender.png" width="32%" alt="A sitting fox with fur texture on a grassy disc, opened in Blender">
@@ -41,6 +42,27 @@ viczx-sculpt eval --scene --out fox.glb --render fox.png fox.sculta
 `paint` puts a texture on it that ends up in the `.glb`. The full fox, with legs and tail, is
 [`examples/creature.sculta`](examples/creature.sculta).
 
+## Same prompt, different result
+
+<p align="center">
+  <img src="assets/showcase/comparison_baseline_vs_viczx.png" width="90%" alt="Three columns of a cat, a potted cactus and a sword. Left: made from separate glued shapes. Middle and right: the cat and cactus are single smooth sculpted forms, the right-hand cat textured">
+</p>
+
+The same three requests ("a sitting cat", "a potted cactus", "a sword"), given to the same AI model (Claude Haiku)
+with each version's guide. Left: the original engine, where the cat is balls and tubes glued together. Middle and
+right: viczx-sculpt, where the cat is one sculpted form, textured in the latest run. It still isn't perfect (this
+cat has no face yet), but it is a model rather than a pile of shapes.
+
+## Textures as formulas
+
+<p align="center">
+  <img src="assets/showcase/texture_expressions.png" width="60%" alt="Four balls: veined marble, green reptile scales, chipped red paint over rusty steel, and black rock with glowing lava cracks">
+</p>
+
+Each ball is one line of `paint(expr="...")`: marble veins, reptile scales, chipped paint over rust, and glowing
+lava. Expressions, layers with shape-aware masks (moss on top, dirt in creases, wear on edges) and projected photos
+all bake into the model's UV atlas as colour, roughness/metal, normal and emissive maps.
+
 ## Install
 
 **Download** a ready-made program for Windows, macOS or Linux from the
@@ -49,7 +71,7 @@ viczx-sculpt eval --scene --out fox.glb --render fox.png fox.sculta
 **Or build it** with [Rust](https://rustup.rs):
 
 ```
-git clone <this repository's URL>
+git clone https://github.com/viczx1/viczx-sculpt.git
 cd viczx-sculpt
 cargo build --release
 ```
@@ -82,7 +104,7 @@ Agents with a shell can skip MCP and run `viczx-sculpt spec` to read the languag
 | **Shapes** | box, cylinder, sphere, torus, cone, lathe (`revolve`), `loft`, `sweep`, `tube`, threads, involute and helical gears, 3D text in any TrueType font, terrain, rocks, stairs |
 | **Organic** | `limb` chains and `blend` with a smooth fillet radius, `cut=` to carve while blending, `tris=` to cap the triangle count |
 | **Hard surface** | watertight booleans (`add`, `cut`, `intersect`), bevels, shell, subdivision, mirror and arrays, convex `hull`, 2D `offset2d` |
-| **Textures** | `paint` with 19 presets (wood, marble, stone, brick, rust, bark, grass, lava...) or your own colours and patterns; baked into colour, roughness and normal maps; image textures with `mat(image=)` |
+| **Textures** | `paint` with 19 presets or your own formula (`expr=`); `layer` with masks (up, cavity, edges, height, regions, noise); photo projection; baked into colour, roughness/metal, normal and emissive maps; `--uv-map` and `--bake-dir` to see and edit them |
 | **Animation** | `rig` with automatic skin weights, `pose`, keyframed `anim`; exported as a glTF skin with animations |
 | **Scenes** | named parts, groups, instancing, `camera` and `light` in the `.glb`, single-sided `plane` and sheets for leaves and cloth |
 | **Checks** | every solid is checked closed and manifold; `lint` finds floating pieces, paper-thin walls and parts that pass through each other; `allow(...)` marks deliberate overlaps |
@@ -95,7 +117,7 @@ The core language reference is under 300 words: run `viczx-sculpt spec`, or read
 | Sculta users asked for | viczx-sculpt |
 |---|---|
 | Smooth organic shapes instead of seams between parts ([#135](https://github.com/wrong-nebula/sculta/issues/135), [#337](https://github.com/wrong-nebula/sculta/issues/337)) | `limb`, `blend` |
-| Procedural textures ([#334](https://github.com/wrong-nebula/sculta/issues/334)) | `paint`, baked into `.glb` |
+| Procedural textures ([#334](https://github.com/wrong-nebula/sculta/issues/334)) | `paint`, `layer`, texture expressions, photo projection, baked into `.glb` |
 | Rigging and animation ([#249](https://github.com/wrong-nebula/sculta/issues/249)) | `rig`, `pose`, `anim` |
 | Loops over lists, indexing ([#167](https://github.com/wrong-nebula/sculta/issues/167)) | `[f(a, b) for (a, b) in pairs]`, `xs[i]`, `len()` |
 | Single-sided sheets ([#167](https://github.com/wrong-nebula/sculta/issues/167)) | `plane()`, `sheet(..., t=0)` |
