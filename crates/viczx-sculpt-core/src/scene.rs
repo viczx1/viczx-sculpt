@@ -1096,7 +1096,8 @@ impl Scene {
                 ),
             });
         }
-        let overlap = if inv.components > 1 {
+        // Open surfaces (fur tufts, sheets) enclose no volume, so tufts that brush each other are fine.
+        let overlap = if inv.components > 1 && !open {
             crate::boolean::check_overlapping_components(mesh)
         } else {
             OverlapCheck::Clear
@@ -1119,7 +1120,8 @@ impl Scene {
                 ),
             });
         }
-        if si_certified {
+        if si_certified || open {
+            // open surfaces (fur tufts, sheets) have no interior, so their pieces may brush each other
             return Ok((Some(overlap), Some(OverlapCheck::Clear)));
         }
         match crate::boolean::check_self_intersections_with_witness(

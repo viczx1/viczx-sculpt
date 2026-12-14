@@ -528,6 +528,7 @@ fn max_call_positional(name: &str) -> Option<usize> {
         "checkpoint" | "rollback" | "del" | "remove" | "units" | "unit" => 1,
         "allow" => 3,
         "camera" => 0,
+        "creature" => 1,
         "light" => 1,
         "undo" => 0,
         "box" => 3,
@@ -594,7 +595,7 @@ fn max_pipe_positional(op_name: &str) -> Option<usize> {
         "mirror" => 2,
         "pattern_linear" | "array" | "pattern_radial" | "radial" => 3,
         "decimate" | "lod" | "remesh" | "group" => 1,
-        "budget" | "uv_box" | "paint" | "layer" | "anim" => 1,
+        "budget" | "uv_box" | "paint" | "layer" | "anim" | "fur" => 1,
         "wrap" => 1,
         "ribs" => 2,
         "rig" | "pose" => 1,
@@ -637,7 +638,7 @@ fn check_positional_slots(n: usize, slots: &[&str], kw: &HashMap<String, Val>, c
 
 const CALL_NAMES: &[&str] = &[
     "box", "plane", "cyl", "cylinder", "prism", "cone", "frustum", "sphere", "torus", "revolve", "rings", "smooth_profile", "arc_tube", "tube", "extrude2d",
-    "pipe", "hollow_cyl", "loft", "sheet", "thread", "helix", "sweep", "text3d", "text", "gear", "load", "import", "load_scene", "load_solid", "bezier", "nurbs",
+    "pipe", "hollow_cyl", "loft", "sheet", "thread", "helix", "sweep", "text3d", "text", "gear", "creature", "load", "import", "load_scene", "load_solid", "bezier", "nurbs",
     "bspline", "clearance", "section", "features", "facts", "checkpoint", "rollback", "undo", "units", "unit", "del", "remove", "allow", "camera", "light", "group", "inst", "instance", "sqrt", "sin",
     "cos", "tan", "asin", "acos", "atan", "atan2", "abs", "deg", "rad", "floor", "ceil", "round", "min", "max", "clamp", "pow", "rand", "len", "offset2d",
 ];
@@ -647,7 +648,7 @@ const PIPE_OP_NAMES: &[&str] = &[
     "subdiv", "move", "translate", "rot", "rotate", "scale", "align_z0", "align", "on", "place_on", "stick", "mat", "material",
     "color", "mirror", "pattern_linear", "array", "pattern_radial", "radial", "decimate", "lod", "smooth", "flat",
     "solidify", "deform", "unwrap", "uv", "vcolor", "bake_color", "remesh", "bisect", "pivot", "group", "paint", "layer", "blend", "hull",
-    "rig", "anim", "pose", "wrap", "ribs",
+    "rig", "anim", "pose", "wrap", "ribs", "fur",
 ];
 
 /// " — did you mean 'x'?" for the closest known name, plus the full list of accepted names.
@@ -714,6 +715,7 @@ fn is_builtin_name(name: &str) -> bool {
 
 fn allowed_call_kwargs(name: &str) -> Option<&'static [&'static str]> {
     Some(match name {
+        "creature" => &["pose", "size", "coat", "colors", "seed", "tris", "rig"],
         "sqrt" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "abs" | "deg" | "rad" => &["x"],
         "atan2" => &["y", "x"],
         "offset2d" => &["points", "pts", "d", "offset"],
@@ -812,6 +814,7 @@ fn allowed_pipe_kwargs(op_name: &str) -> Option<&'static [&'static str]> {
         "pattern_radial" | "radial" => &["count", "n", "r", "radius", "axis", "union"],
         "decimate" | "lod" => &["ratio", "faces", "target_faces"],
         "budget" => &["tris", "triangles"],
+        "fur" => &["length", "count", "seed", "exclude"],
         "anim" => &["fps", "keys"],
         "rig" | "pose" => &[],
         "uv_box" => &["scale"],
@@ -2753,6 +2756,41 @@ impl<'a> Parser<'a> {
                 orient_along_axis(&mut m, kw.get("axis"), &ctx)?;
                 m
             }
+            "creature" => {
+                let species = kw
+                    .get("species")
+                    .or_else(|| pos.first())
+                    .ok_or(format!("{ctx}: creature() needs a species, e.g. creature(\"cat\")"))?
+                    .as_str(&ctx)?
+                    .to_string();
+                let pose = kw.get("pose").map(|v| v.as_str(&ctx).map(str::to_string)).transpose()?;
+                let coat = kw.get("coat").map(|v| v.as_str(&ctx).map(str::to_string)).transpose()?;
+                let size = kw.get("size").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(1.0);
+                let seed = kw.get("seed").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(0.0).abs() as u64;
+                let tris = kw.get("tris").map(|v| v.as_num(&ctx).map(|t| t.clamp(4.0, 5.0e6) as usize)).transpose()?;
+                let rig = kw.get("rig").map(|v| v.as_bool(&ctx)).transpose()?.unwrap_or(false);
+                let mut colors = Vec::new();
+                if let Some(v) = kw.get("colors") {
+                    let Val::List(items) = v else {
+                        return Err(format!("{ctx}: colors must be a list of (r, g, b) tuples"));
+                    };
+                    for item in items {
+                        let c = item.as_vec3(&ctx)?;
+                        colors.push([c.x as f32, c.y as f32, c.z as f32]);
+                    }
+                }
+                let spec = viczx_sculpt_core::creature::CreatureSpec {
+                    species: &species,
+                    pose: pose.as_deref().unwrap_or("sitting"),
+                    size,
+                    coat: coat.as_deref(),
+                    colors,
+                    seed,
+                    tris,
+                    rig,
+                };
+                viczx_sculpt_core::creature::creature(&spec, op_id).map_err(|e| format!("{ctx}: {e}"))?
+            }
             "rock" => {
                 let r = get_num_any(0, &["r", "radius"], None)?;
                 let segs = whole_count(get_num_any(1, &["segs"], Some(10.0))?, &ctx)?;
@@ -3755,6 +3793,29 @@ impl<'a> Parser<'a> {
                     width: opt("width")?.unwrap_or(0.5),
                 };
                 viczx_sculpt_core::shaping::ribs(&mesh, &opts).map_err(|e| format!("{ctx}: {e}"))
+            }
+            "fur" => {
+                let length = kw.get("length").or_else(|| pos.first()).map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(0.016);
+                let count = match kw.get("count") {
+                    Some(v) => whole_count(v.as_num(&ctx)?, &ctx)?,
+                    None => 2500,
+                };
+                let seed = kw.get("seed").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(0.0).abs() as u64;
+                let mut exclude = Vec::new();
+                if let Some(v) = kw.get("exclude") {
+                    let Val::List(items) = v else {
+                        return Err(format!("{ctx}: exclude must be a list of ((x, y, z), r) pairs"));
+                    };
+                    for item in items {
+                        match item {
+                            Val::List(pair) if pair.len() == 2 => {
+                                exclude.push((pair[0].as_vec3(&ctx)?, pair[1].as_num(&ctx)?));
+                            }
+                            _ => return Err(format!("{ctx}: each exclude entry is ((x, y, z), r)")),
+                        }
+                    }
+                }
+                viczx_sculpt_core::creature::fur(&mesh, length, count, seed, &exclude, op_id).map_err(|e| format!("{ctx}: {e}"))
             }
             "budget" => {
                 let tris = kw.get("tris").or_else(|| kw.get("triangles")).or_else(|| pos.first())

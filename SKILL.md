@@ -241,6 +241,19 @@ Bones are `(name, head, tail, parent)`; weights are automatic, and a coarse mesh
 ### More tools
 `hull()` (collision shapes), `offset2d(pts, d)`, `gear(..., helix=20)`, `text3d("Hi", font="path.ttf")`, `.dxf` export, `--turntable 12`. Everything at once: `examples/features.sculta`.
 
+### Animals
+For cats and dogs use `creature()`, not hand-stacked primitives. It sculpts a proportioned sitting body, melts it into one skin, adds sharp ears and a face (eyes, pupils, glint, nose, whiskers) as separate materials, and paints a 3D coat.
+```viczx-sculpt
+cat = creature("cat", coat="orange_tabby", size=1)
+kitten = creature("kitten", coat="tuxedo", size=1)
+dog = creature("dog", coat="golden", size=1, rig=true)
+```
+- `size` scales a sitting adult in metres: at `size=1` a cat is about 0.47 m to the ear tips and a dog about 0.57 m. Kittens and puppies are 0.7 of that.
+- `coat`: cat `orange_tabby grey_tabby black white tuxedo calico siamese`; dog `golden black brown dalmatian husky`. `colors=[main, light, dark]` overrides the palette.
+- Fur: `cat_fur = cat | fur(length=0.016, count=2500)` makes an open tuft part (use `length=0.036` for dogs). Tufts keep off the eyes and nose.
+- `rig=true` adds a spine, neck, head, tail and leg skeleton for `anim()`.
+- Hand-built creatures need the same face rule: eyes, a dark pupil, one white glint and a nose each as their own material, placed with `stick(head, dir=(0,-1,0))`, never by guessed coordinates.
+
 ## 5. Verified Recipes
 
 ### Meshing Spur Gears (Single-Call Parametric Assembly)

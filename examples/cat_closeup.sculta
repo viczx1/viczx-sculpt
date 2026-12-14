@@ -1,0 +1,2 @@
+cat = creature("cat", coat="tuxedo", size=1)
+cat_fur = cat | fur(length=0.016, count=2500, seed=3)
