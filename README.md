@@ -53,6 +53,23 @@ with each version's guide. Left: the original engine, where the cat is balls and
 right: viczx-sculpt, where the cat is one sculpted form, textured in the latest run. It still isn't perfect (this
 cat has no face yet), but it is a model rather than a pile of shapes.
 
+## Animals in one line, any object with general tools
+
+<p align="center">
+  <img src="assets/showcase/creatures.png" width="48%" alt="An orange tabby cat, a tuxedo kitten, a golden dog and a dalmatian puppy, all sitting">
+  <img src="assets/showcase/water_bottle.png" width="48%" alt="A translucent blue reusable water bottle with grip ribs and a knurled cap, from four sides">
+</p>
+
+`creature("cat", coat="orange_tabby")` builds a sitting cat, kitten, dog or puppy from proven proportions, with a real
+face (eyes with slit or round pupils, glint, nose, whiskers) and a coat painted by body region (tabby, tuxedo, calico,
+siamese, golden, dalmatian, husky...). `| fur()` adds tufts that keep the face clear.
+
+For everything else there are general shaping tools: `rings()` lofts superellipse cross-sections (round to rounded
+square) for bottles, phones, soap and car bodies; `smooth_profile()` for lathed shapes; `displace(expr=...)` turns a
+texture formula into real geometry; `ribs()` adds grips and knurling; `wrap()` bends labels around curved surfaces.
+The water bottle above is six lines. `material("frosted_plastic")` and 39 other physical presets (glass, water,
+metals, ceramics, fabrics, skin, car paint) export the right glTF settings for transparency, clearcoat and sheen.
+
 ## Textures as formulas
 
 <p align="center">
@@ -102,7 +119,9 @@ Agents with a shell can skip MCP and run `viczx-sculpt spec` to read the languag
 | Area | Highlights |
 |---|---|
 | **Shapes** | box, cylinder, sphere, torus, cone, lathe (`revolve`), `loft`, `sweep`, `tube`, threads, involute and helical gears, 3D text in any TrueType font, terrain, rocks, stairs |
-| **Organic** | `limb` chains and `blend` with a smooth fillet radius, `cut=` to carve while blending, `tris=` to cap the triangle count |
+| **Organic** | `limb` chains and `blend` with a smooth fillet radius, `cut=` to carve while blending, `tris=` to cap the triangle count; `creature()` for cats and dogs; `fur()` |
+| **Products** | `rings()` superellipse lofts, `smooth_profile()`, `displace(expr=)`, `ribs()`, `wrap()`, `stick()` to seat details on surfaces |
+| **Materials** | `material(...)` with 40 physical presets; glTF transmission, volume, clearcoat, sheen, specular and anisotropy |
 | **Hard surface** | watertight booleans (`add`, `cut`, `intersect`), bevels, shell, subdivision, mirror and arrays, convex `hull`, 2D `offset2d` |
 | **Textures** | `paint` with 19 presets or your own formula (`expr=`); `layer` with masks (up, cavity, edges, height, regions, noise); photo projection; baked into colour, roughness/metal, normal and emissive maps; `--uv-map` and `--bake-dir` to see and edit them |
 | **Animation** | `rig` with automatic skin weights, `pose`, keyframed `anim`; exported as a glTF skin with animations |

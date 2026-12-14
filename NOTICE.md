@@ -18,6 +18,17 @@ See `LICENSE`. All original copyright remains with its authors.
 - Release builds use full link-time optimisation.
 - Fixed a test that assumed a Unix `/tmp` folder and failed on Windows.
 
+## Changes in 0.6.0 (2026-12-14)
+
+- `creature("cat"|"kitten"|"dog"|"puppy", coat=, size=, rig=)`: sitting animals from measured proportions, with
+  faces and region-painted coats (method contributed from another modelling session); `| fur(length=, count=)`.
+- General shaping: `rings()` superellipse lofts, `smooth_profile()`, `displace(expr=)` geometry from texture
+  formulas, `ribs()`, `wrap()`.
+- `material("preset")` with 40 physical presets and the glTF clearcoat, sheen, specular, volume and anisotropy
+  extensions.
+- CI fixes from the original rename: the print and CAD add-ons accept `.sculta` again; the STEP verifier option;
+  Intel macOS release builds on macOS 14.
+
 ## Changes in 0.5.0 (2026-12-14)
 
 - `blend` and `limb`: smooth organic skins from closed meshes and tapered chains.
