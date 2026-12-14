@@ -1494,6 +1494,188 @@ pub fn make_text_3d(text: &str, height: f64, depth: f64, op_id: u32) -> Result<P
     Ok(out)
 }
 
+/// Extrudes `text` set in a TrueType/OpenType font (`font_data`) between `z = 0` and `z = depth`.
+/// The cap height of the font maps to `height`, the text is centred on the origin like the built-in
+/// font, and each glyph outline is flattened (about 6 segments per curve) into outer loops and holes.
+pub fn make_text_3d_font(text: &str, font_data: &[u8], height: f64, depth: f64, op_id: u32) -> Result<PolyMesh, String> {
+    use ttf_parser::{Face, OutlineBuilder};
+
+    if text.trim().is_empty() {
+        return Err("text3d requires non-empty text".into());
+    }
+    if text.chars().count() > 64 {
+        return Err("text3d exceeds maximum of 64 characters".into());
+    }
+    if !height.is_finite() || !depth.is_finite() || height <= 1e-5 || depth <= 1e-5 {
+        return Err("text3d height and depth must be positive".into());
+    }
+    let face = Face::parse(font_data, 0).map_err(|e| format!("text3d: cannot parse font: {e}"))?;
+    let cap = face
+        .capital_height()
+        .map(f64::from)
+        .filter(|c| *c > 0.0)
+        .or_else(|| face.glyph_index('H').and_then(|g| face.glyph_bounding_box(g)).map(|b| f64::from(b.y_max)))
+        .filter(|c| *c > 0.0)
+        .ok_or("text3d: font has no usable cap height")?;
+    let scale = height / cap;
+
+    /// Collects one glyph's contours as flattened polylines in font units.
+    struct Flatten {
+        contours: Vec<Vec<(f64, f64)>>,
+        cur: Vec<(f64, f64)>,
+        pen: (f64, f64),
+    }
+    impl Flatten {
+        fn finish(&mut self) {
+            if self.cur.len() >= 3 {
+                self.contours.push(std::mem::take(&mut self.cur));
+            } else {
+                self.cur.clear();
+            }
+        }
+    }
+    impl OutlineBuilder for Flatten {
+        fn move_to(&mut self, x: f32, y: f32) {
+            self.finish();
+            self.pen = (f64::from(x), f64::from(y));
+            self.cur.push(self.pen);
+        }
+        fn line_to(&mut self, x: f32, y: f32) {
+            self.pen = (f64::from(x), f64::from(y));
+            self.cur.push(self.pen);
+        }
+        fn quad_to(&mut self, x1: f32, y1: f32, x: f32, y: f32) {
+            let p0 = self.pen;
+            let (c, e) = ((f64::from(x1), f64::from(y1)), (f64::from(x), f64::from(y)));
+            for s in 1..=6 {
+                let t = f64::from(s) / 6.0;
+                let u = 1.0 - t;
+                self.cur.push((
+                    u * u * p0.0 + 2.0 * u * t * c.0 + t * t * e.0,
+                    u * u * p0.1 + 2.0 * u * t * c.1 + t * t * e.1,
+                ));
+            }
+            self.pen = e;
+        }
+        fn curve_to(&mut self, x1: f32, y1: f32, x2: f32, y2: f32, x: f32, y: f32) {
+            let p0 = self.pen;
+            let c1 = (f64::from(x1), f64::from(y1));
+            let c2 = (f64::from(x2), f64::from(y2));
+            let e = (f64::from(x), f64::from(y));
+            for s in 1..=6 {
+                let t = f64::from(s) / 6.0;
+                let u = 1.0 - t;
+                let (a, b, c, d) = (u * u * u, 3.0 * u * u * t, 3.0 * u * t * t, t * t * t);
+                self.cur.push((
+                    a * p0.0 + b * c1.0 + c * c2.0 + d * e.0,
+                    a * p0.1 + b * c1.1 + c * c2.1 + d * e.1,
+                ));
+            }
+            self.pen = e;
+        }
+        fn close(&mut self) {
+            self.finish();
+        }
+    }
+
+    // Point-in-polygon (even-odd) used to decide which contour encloses which.
+    fn contains(poly: &[(f64, f64)], p: (f64, f64)) -> bool {
+        let mut inside = false;
+        let n = poly.len();
+        let mut j = n - 1;
+        for i in 0..n {
+            let (xi, yi) = poly[i];
+            let (xj, yj) = poly[j];
+            if (yi > p.1) != (yj > p.1) && p.0 < (xj - xi) * (p.1 - yi) / (yj - yi) + xi {
+                inside = !inside;
+            }
+            j = i;
+        }
+        inside
+    }
+    fn area(poly: &[(f64, f64)]) -> f64 {
+        let n = poly.len();
+        (0..n).map(|i| poly[i].0 * poly[(i + 1) % n].1 - poly[(i + 1) % n].0 * poly[i].1).sum::<f64>().abs() * 0.5
+    }
+
+    let mut out = PolyMesh::new();
+    let mut pen_x = 0.0f64;
+    let mut any_glyph = false;
+    for ch in text.chars() {
+        let Some(gid) = face.glyph_index(ch) else {
+            return Err(format!("text3d: font has no glyph for '{}'", ch.escape_default()));
+        };
+        let advance = f64::from(face.glyph_hor_advance(gid).unwrap_or(0));
+        let mut fl = Flatten { contours: Vec::new(), cur: Vec::new(), pen: (0.0, 0.0) };
+        let _ = face.outline_glyph(gid, &mut fl);
+        fl.finish();
+
+        // Clean consecutive duplicate points and scale into the requested height.
+        let contours: Vec<Vec<(f64, f64)>> = fl
+            .contours
+            .into_iter()
+            .map(|c| {
+                let mut v: Vec<(f64, f64)> = Vec::with_capacity(c.len());
+                for p in c {
+                    let p = (p.0 * scale + pen_x, p.1 * scale);
+                    if v.last().map_or(true, |q: &(f64, f64)| (q.0 - p.0).abs() > 1e-9 || (q.1 - p.1).abs() > 1e-9) {
+                        v.push(p);
+                    }
+                }
+                while v.len() > 1 && (v[0].0 - v[v.len() - 1].0).abs() < 1e-9 && (v[0].1 - v[v.len() - 1].1).abs() < 1e-9 {
+                    v.pop();
+                }
+                v
+            })
+            .filter(|v| v.len() >= 3 && area(v) > 1e-12)
+            .collect();
+
+        // Nesting depth: even = outer loop, odd = hole. A hole belongs to the smallest enclosing outer.
+        let depth_of: Vec<usize> = (0..contours.len())
+            .map(|i| {
+                (0..contours.len())
+                    .filter(|&j| j != i && contains(&contours[j], contours[i][0]))
+                    .count()
+            })
+            .collect();
+        let mut outers: Vec<Vec<(f64, f64)>> = Vec::new();
+        let mut outer_holes: Vec<Vec<Vec<(f64, f64)>>> = Vec::new();
+        let mut outer_index: Vec<Option<usize>> = vec![None; contours.len()];
+        for (i, c) in contours.iter().enumerate() {
+            if depth_of[i] % 2 == 0 {
+                outer_index[i] = Some(outers.len());
+                outers.push(c.clone());
+                outer_holes.push(Vec::new());
+            }
+        }
+        for (i, c) in contours.iter().enumerate() {
+            if depth_of[i] % 2 == 1 {
+                // Parent: the enclosing contour with the largest depth (nearest), which is an outer loop.
+                let parent = (0..contours.len())
+                    .filter(|&j| j != i && depth_of[j] % 2 == 0 && contains(&contours[j], c[0]))
+                    .max_by_key(|&j| depth_of[j]);
+                if let Some(p) = parent.and_then(|p| outer_index[p]) {
+                    outer_holes[p].push(c.clone());
+                }
+            }
+        }
+        for (outer, holes) in outers.iter().zip(outer_holes.iter()) {
+            let part = crate::curves::make_extrude_2d_with_holes(outer, holes, 0.0, depth, op_id)?;
+            out.append_mesh(&part);
+            any_glyph = true;
+        }
+        pen_x += advance * scale;
+    }
+    if !any_glyph {
+        return Err("text3d produced no visible glyphs".into());
+    }
+    // Centre the run on the origin, as the built-in font does (x from the advance total, y on cap height).
+    let total_w = pen_x;
+    out.translate(Vec3::new(-0.5 * total_w, -0.5 * height, 0.0));
+    out.tag_all_faces("text");
+    Ok(out)
+}
+
 /// Watertight involute-approximated metric spur gear aligned with Z, centered at origin
 /// (`z in [-height/2, +height/2]`), with tooth 0 centered on the +X axis (angle 0).
 ///
@@ -1508,6 +1690,23 @@ pub fn make_gear(
     bore: f64,
     op_id: u32,
 ) -> Result<PolyMesh, String> {
+    make_gear_helical(teeth, module, height, pressure_angle_deg, bore, 0.0, op_id)
+}
+
+/// [`make_gear`] with a helix angle in degrees (`0` gives the straight-tooth gear unchanged).
+/// Helical teeth are built as stacked layers whose profile turns about Z by `tan(helix) * z / r_pitch`.
+pub fn make_gear_helical(
+    teeth: usize,
+    module: f64,
+    height: f64,
+    pressure_angle_deg: f64,
+    bore: f64,
+    helix_deg: f64,
+    op_id: u32,
+) -> Result<PolyMesh, String> {
+    if !helix_deg.is_finite() || helix_deg.abs() >= 80.0 {
+        return Err(format!("gear: helix must be finite and within (-80, 80) degrees (got {helix_deg})"));
+    }
     if !(4..=200).contains(&teeth) {
         return Err(format!("gear: teeth must be in 4..=200 (got {teeth})"));
     }
@@ -1637,18 +1836,108 @@ pub fn make_gear(
     }
 
     let hz = height * 0.5;
-    if bore > 0.0 {
+    let hole: Option<Vec<(f64, f64)>> = (bore > 0.0).then(|| {
         let bore_segs = 32usize;
-        let mut hole = Vec::with_capacity(bore_segs);
-        for i in 0..bore_segs {
-            let a = 2.0 * PI * (i as f64) / (bore_segs as f64);
-            let (s, c) = a.sin_cos();
-            hole.push((bore * c, bore * s));
-        }
-        crate::curves::make_extrude_2d_with_holes(&profile, &[hole], -hz, hz, op_id)
-    } else {
-        make_extrude_2d(&profile, -hz, hz, op_id)
+        (0..bore_segs)
+            .map(|i| {
+                let a = 2.0 * PI * (i as f64) / (bore_segs as f64);
+                let (s, c) = a.sin_cos();
+                (bore * c, bore * s)
+            })
+            .collect()
+    });
+    if helix_deg != 0.0 {
+        let layers = ((height / (0.5 * module)).ceil() as usize).max(4);
+        return make_twisted_extrude(&profile, hole.as_deref(), -hz, hz, layers, &|z| helix_deg.to_radians().tan() * z / rp, op_id);
     }
+    match hole {
+        Some(hole) => crate::curves::make_extrude_2d_with_holes(&profile, &[hole], -hz, hz, op_id),
+        None => make_extrude_2d(&profile, -hz, hz, op_id),
+    }
+}
+
+/// Extrudes `outer` (turned about Z by `twist(z)` radians at each height `z`) and an optional
+/// straight `hole` between `z0` and `z1` as `layers` stacked slabs. The outer wall follows the
+/// twist, the bore stays straight, and both caps are triangulated from their own rings, so the
+/// result is closed and watertight.
+fn make_twisted_extrude(
+    outer: &[(f64, f64)],
+    hole: Option<&[(f64, f64)]>,
+    z0: f64,
+    z1: f64,
+    layers: usize,
+    twist: &dyn Fn(f64) -> f64,
+    op_id: u32,
+) -> Result<PolyMesh, String> {
+    if outer.len() < 3 {
+        return Err("twisted extrude requires at least 3 outer points".into());
+    }
+    let signed_area = |p: &[(f64, f64)]| -> f64 {
+        (0..p.len())
+            .map(|i| {
+                let (x0, y0) = p[i];
+                let (x1, y1) = p[(i + 1) % p.len()];
+                x0 * y1 - x1 * y0
+            })
+            .sum::<f64>()
+            * 0.5
+    };
+    let mut outer_ccw = outer.to_vec();
+    if signed_area(&outer_ccw) < 0.0 {
+        outer_ccw.reverse();
+    }
+    let hole_cw: Option<Vec<(f64, f64)>> = hole.map(|h| {
+        let mut h = h.to_vec();
+        if signed_area(&h) > 0.0 {
+            h.reverse();
+        }
+        h
+    });
+    let n = outer_ccw.len();
+    let nh = hole_cw.as_ref().map_or(0, Vec::len);
+    let mut m = PolyMesh::new();
+    // Ring k holds the outer loop turned to layer k, then the bore loop (never turned).
+    let mut rings: Vec<Vec<usize>> = Vec::with_capacity(layers + 1);
+    let mut ring_pts: Vec<Vec<(f64, f64)>> = Vec::with_capacity(layers + 1);
+    for k in 0..=layers {
+        let z = z0 + (z1 - z0) * (k as f64) / (layers as f64);
+        let (s, c) = twist(z).sin_cos();
+        let mut pts: Vec<(f64, f64)> = outer_ccw.iter().map(|&(x, y)| (x * c - y * s, x * s + y * c)).collect();
+        if let Some(h) = &hole_cw {
+            pts.extend_from_slice(h);
+        }
+        let ids: Vec<usize> = pts.iter().map(|&(x, y)| m.add_vert(Vec3::new(x, y, z))).collect();
+        rings.push(ids);
+        ring_pts.push(pts);
+    }
+    for k in 0..layers {
+        for i in 0..n {
+            let j = (i + 1) % n;
+            m.add_face(smallvec::smallvec![rings[k][i], rings[k][j], rings[k + 1][j], rings[k + 1][i]], op_id, Some("side"));
+        }
+        for i in 0..nh {
+            let j = (i + 1) % nh;
+            let (a, b) = (n + i, n + j);
+            m.add_face(smallvec::smallvec![rings[k][a], rings[k][b], rings[k + 1][b], rings[k + 1][a]], op_id, Some("hole"));
+        }
+    }
+    let split = |ids: &[usize], pts: &[(f64, f64)]| -> ((Vec<(f64, f64)>, Vec<usize>), Vec<(Vec<(f64, f64)>, Vec<usize>)>) {
+        let outer = (pts[..n].to_vec(), ids[..n].to_vec());
+        let holes = if nh > 0 { vec![(pts[n..].to_vec(), ids[n..].to_vec())] } else { Vec::new() };
+        (outer, holes)
+    };
+    let (top_out, top_holes) = split(&rings[layers], &ring_pts[layers]);
+    let top_tris = crate::curves::triangulate_polygon_with_holes_2d(&top_out.0, &top_out.1, &top_holes);
+    let (bot_out, bot_holes) = split(&rings[0], &ring_pts[0]);
+    let bot_tris = crate::curves::triangulate_polygon_with_holes_2d(&bot_out.0, &bot_out.1, &bot_holes);
+    for [a, b, c] in top_tris {
+        m.add_face(smallvec::smallvec![a, b, c], op_id, Some("top"));
+    }
+    for [a, b, c] in bot_tris {
+        m.add_face(smallvec::smallvec![a, c, b], op_id, Some("bottom"));
+    }
+    m.ensure_outward_winding();
+    Ok(m)
 }
 
 /// A turn with cos(turn / 2) below this doubles back on itself: its miter would be over a million

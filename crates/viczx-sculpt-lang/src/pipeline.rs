@@ -712,8 +712,8 @@ fn allowed_call_kwargs(name: &str) -> Option<&'static [&'static str]> {
         "sheet" => &["rows", "grid", "points", "pts", "thickness", "t", "wall", "wrap_u", "closed", "rot", "rotate", "at", "center", "z0"],
         "thread" | "helix" => &["r_minor", "r_min", "r_in", "r0", "r", "r_major", "r_maj", "r_out", "r1", "pitch", "p", "turns", "n", "segs", "segments", "rot", "rotate", "at", "center", "z0"],
         "sweep" => &["profile", "path", "closed", "scale_end", "taper", "twist", "twist_deg", "rot", "rotate", "at", "center", "z0"],
-        "text3d" | "text" => &["text", "size", "h", "height", "depth", "d", "t", "rot", "rotate", "at", "center", "z0"],
-        "gear" => &["teeth", "z", "n", "module", "m", "h", "height", "pressure_angle", "pa", "bore", "bore_r", "rot", "rotate", "at", "center", "z0"],
+        "text3d" | "text" => &["text", "size", "h", "height", "depth", "d", "t", "font", "rot", "rotate", "at", "center", "z0"],
+        "gear" => &["teeth", "z", "n", "module", "m", "h", "height", "pressure_angle", "pa", "bore", "bore_r", "helix", "rot", "rotate", "at", "center", "z0"],
         "load_scene" | "load_solid" => &["path", "yup"],
         "load" | "import" => &["path", "file", "yup", "rot", "rotate", "at", "center", "z0"],
         "pivot" => &["mode", "at"],
@@ -2666,8 +2666,15 @@ impl<'a> Parser<'a> {
                     .as_str(&ctx)?;
                 let h = get_num_any(1, &["size", "h", "height"], Some(0.5))?;
                 let d = get_num_any(2, &["depth", "d", "t"], Some(0.1))?;
-                viczx_sculpt_core::primitives::make_text_3d(txt, h, d, op_id)
-                    .map_err(|e| format!("{ctx}: {e}"))?
+                match kw.get("font") {
+                    Some(font) => {
+                        let bytes = self.scene.read_font_file(font.as_str(&ctx)?).map_err(|e| format!("{ctx}: {e}"))?;
+                        viczx_sculpt_core::primitives::make_text_3d_font(txt, &bytes, h, d, op_id)
+                            .map_err(|e| format!("{ctx}: {e}"))?
+                    }
+                    None => viczx_sculpt_core::primitives::make_text_3d(txt, h, d, op_id)
+                        .map_err(|e| format!("{ctx}: {e}"))?,
+                }
             }
             "gear" => {
                 let teeth = whole_count(get_num_any(0, &["teeth", "z", "n"], None)?, &ctx)?;
@@ -2675,7 +2682,8 @@ impl<'a> Parser<'a> {
                 let h = get_num_any(2, &["h", "height"], Some(1.0))?;
                 let pa = get_num_any(3, &["pressure_angle", "pa"], Some(20.0))?;
                 let bore = get_num_any(4, &["bore", "bore_r"], Some(0.0))?;
-                viczx_sculpt_core::primitives::make_gear(teeth, module, h, pa, bore, op_id)
+                let helix = get_num_any(usize::MAX, &["helix"], Some(0.0))?;
+                viczx_sculpt_core::primitives::make_gear_helical(teeth, module, h, pa, bore, helix, op_id)
                     .map_err(|e| format!("{ctx}: {e}"))?
             }
             "load_scene" | "load_solid" => {
