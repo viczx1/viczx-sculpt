@@ -174,6 +174,23 @@ ball = sphere(0.9, segs=48, at=(2.8,0,0.9)) | paint("solid", colors=[(0.92,0.92,
 ```
 Paths resolve from the working directory (or use `--allow-import-dir`). `--uv-map out.png` writes the UV layout of every textured part (charts, outlines and part names), and `--bake-dir DIR` writes `<part>_basecolor.png`, `<part>_roughmetal.png` and `<part>_normal.png`. The projection is baked into the `.glb` like any layer. Full example: `examples/projection.sculta`.
 
+### Texture expressions
+Write any texture as a formula instead of picking a preset: `paint(expr="...")` or `layer(expr="...")` (a layer touches only the outputs it assigns). Statements are `name = expr`, separated by `;` or new lines; text takes `"` or `'`. Errors name the column and line, and are reported when the script runs.
+- Inputs: `p` (model-space point), `n` (normal), `x y z` (parts of `p`), `curv` (signed curvature), `seed`, `pi`.
+- Outputs: `color` (sRGB 0..1), `rough`, `metal`, `height` (model units, drives bump), `glow` (emissive, bakes an emissive map). An unset output keeps the base look (layers: passes through).
+- Operators: `+ - * /`, unary `-`, `< >` (0 or 1), `.x .y .z`, parentheses. Scalars and vectors broadcast.
+- Functions: `noise(v)`, `fbm(v,oct=4)`, `ridged(v,oct=4)`, `turb(v,oct=4)`, `cells(v)` (distance to nearest feature), `cells2(v)` (cracks, 0 on borders), `cellid(v)`, `warp(v,amount,scale)`, `mix(a,b,t)`, `smoothstep(a,b,t)`, `step(edge,t)`, `clamp(t,lo,hi)`, `abs sin cos tan fract floor sqrt`, `pow(a,b) min(a,b) max(a,b)`, `length dot normalize`, `rgb(r,g,b)` or `vec3(x,y,z)`, `hsv(h,s,v)`, `hex("#rrggbb")`, `ramp(t,c0,c1,...)` (even stops), `stripes(t,width)` (0/1 soft bands), `checker(v)`, `hexgrid(v)` (0 on hexagon edges, 1 at centres), `bricks(v,rows=4)` (1 on mortar), `angle("x"|"y"|"z")` (turns 0..1), `radius("x"|"y"|"z")`.
+- Coordinates are model units: scale the point yourself (`fbm(p*3, 5)`). `hexgrid` and `bricks` read `x` and `y`, so on a sphere the pattern stretches near the z poles.
+
+Four verified recipes (rendered in `examples/texture_expressions.sculta`):
+```viczx-sculpt
+marble = paint(expr="v = fbm(p*3, 5); veins = pow(1 - abs(sin((p.x + 3*v)*4)), 3); color = mix(rgb(0.92,0.91,0.88), rgb(0.25,0.28,0.35), veins); rough = 0.15 + 0.2*v; height = veins*0.002")
+scales = paint(expr="s = hexgrid(p*7); tone = fbm(p*4, 3); color = mix(hex('#3d5a2a'), hex('#8fa860'), tone) * (0.55 + 0.45*s); rough = 0.45; height = smoothstep(0, 0.4, s)*0.01")
+chipped = paint(expr="c = smoothstep(0.56, 0.58, fbm(p*10, 5) + 0.15*fbm(p*30, 2)); rust = fbm(p*5, 4); steel = mix(rgb(0.45,0.22,0.1), rgb(0.62,0.4,0.22), rust); red = mix(rgb(0.7,0.08,0.06), rgb(0.5,0.04,0.03), fbm(p*12, 3)); color = mix(red, steel, c); metal = c; rough = mix(0.35, 0.8, c); height = c*0.003")
+lava = paint(expr="k = cells2(p*4 + fbm(p*2, 3)*0.6); crack = 1 - smoothstep(0, 0.12, k); color = mix(rgb(0.12,0.1,0.09), rgb(0.22,0.18,0.16), cellid(p*4)); glow = crack*rgb(1, 0.45, 0.08)*2.5; rough = 0.85; height = (1 - crack)*0.004")
+```
+Marble: veins from a sine of a noisy `x`. Scales: hex cells with tone variation and a rim bump. Chipped paint: noise threshold reveals rust (`metal` 1 where paint is gone). Lava: `cells2` cracks with `glow`. A 1024px bake of the chipped recipe takes about 1.4 s.
+
 ### Rig and animate
 ```viczx-sculpt
 arm = cyl(0.12, 1.2, segs=24, z0=0)

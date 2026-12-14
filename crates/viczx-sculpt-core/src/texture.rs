@@ -5,6 +5,7 @@
 use crate::image_io::{decode_rgb8, RgbImage};
 use crate::math::{Aabb, Vec3};
 use crate::mesh::PolyMesh;
+use crate::texexpr::{self, ExprOut, Program};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
@@ -65,6 +66,36 @@ pub struct Texture {
     /// Layers painted over this texture in order (see [`Layer`]). Empty for a plain texture.
     #[serde(default)]
     pub layers: Vec<Layer>,
+    /// Texture expression (see [`crate::texexpr`]). When set it overrides colour, roughness,
+    /// metalness, relief and glow wherever it assigns them; unassigned outputs keep the pattern's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expr: Option<String>,
+    /// Compiled `expr`, built on first use so each sample only evaluates it.
+    #[serde(skip)]
+    compiled: ExprCache,
+}
+
+/// Lazily compiled texture expression. Carries no identity of its own: equality and cloning
+/// follow the `expr` string on the owning texture.
+#[derive(Default)]
+struct ExprCache(OnceLock<Option<Arc<Program>>>);
+
+impl Clone for ExprCache {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl PartialEq for ExprCache {
+    fn eq(&self, _other: &Self) -> bool {
+        true
+    }
+}
+
+impl std::fmt::Debug for ExprCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ExprCache")
+    }
 }
 
 pub const PRESET_NAMES: &str =
@@ -112,6 +143,8 @@ pub fn preset(name: &str) -> Option<(Texture, f32, f32)> {
         seed: 0,
         res: 1024,
         layers: Vec::new(),
+        expr: None,
+        compiled: ExprCache::default(),
     };
     Some((tex, roughness, metallic))
 }
@@ -125,7 +158,7 @@ fn hash(x: i64, y: i64, z: i64, seed: u64) -> f64 {
     (h >> 11) as f64 / (1u64 << 53) as f64
 }
 
-fn value_noise(p: Vec3, seed: u64) -> f64 {
+pub(crate) fn value_noise(p: Vec3, seed: u64) -> f64 {
     let (fx, fy, fz) = (p.x.floor(), p.y.floor(), p.z.floor());
     let ease = |t: f64| t * t * (3.0 - 2.0 * t);
     let (tx, ty, tz) = (ease(p.x - fx), ease(p.y - fy), ease(p.z - fz));
@@ -151,7 +184,7 @@ fn fbm(p: Vec3, seed: u64) -> f64 {
 }
 
 /// Distances to the two nearest feature points, and a random id for the nearest.
-fn worley(p: Vec3, seed: u64) -> (f64, f64, f64) {
+pub(crate) fn worley(p: Vec3, seed: u64) -> (f64, f64, f64) {
     let (ix, iy, iz) = (p.x.floor() as i64, p.y.floor() as i64, p.z.floor() as i64);
     let (mut f1, mut f2, mut id) = (9.0f64, 9.0f64, 0.0);
     for dz in -1..=1 {
@@ -269,24 +302,75 @@ impl Texture {
         sum
     }
 
-    /// Display colour, ramp position and bumped normal at a surface point with normal `n`.
-    pub fn sample(&self, p: Vec3, n: Vec3) -> ([f32; 3], f32, Vec3) {
-        let (t, h) = self.value(p, n);
-        let mut bumped = n;
-        if self.bump > 0.0 {
-            let e = (self.scale * 0.02).max(1e-5);
-            let grad = Vec3::new(
-                self.value(p + Vec3::new(e, 0.0, 0.0), n).1 - h,
-                self.value(p + Vec3::new(0.0, e, 0.0), n).1 - h,
-                self.value(p + Vec3::new(0.0, 0.0, e), n).1 - h,
-            ) * (self.bump / e);
-            let tangential = grad - n * grad.dot(n);
-            let len = tangential.len();
-            // cap the slope so sharp pattern edges stay shaded rather than turning black
-            let tangential = if len > 1.5 { tangential * (1.5 / len) } else { tangential };
-            bumped = (n - tangential).normalized();
+    /// The compiled `expr`, compiled on first use. `None` when there is no expression (or it
+    /// failed to compile, which the script layer reports before a texture gets here).
+    fn program(&self) -> Option<&Program> {
+        let src = self.expr.as_deref()?;
+        self.compiled.0.get_or_init(|| texexpr::compile(src).ok().map(Arc::new)).as_deref()
+    }
+
+    /// Compiles and attaches a texture expression, reporting parse errors.
+    pub fn set_expr(&mut self, src: &str) -> Result<(), String> {
+        let prog = texexpr::compile(src)?;
+        self.expr = Some(src.to_string());
+        self.compiled = ExprCache(OnceLock::from(Some(Arc::new(prog))));
+        Ok(())
+    }
+
+    /// True when the expression assigns `glow` (here or on a layer), so a bake needs an emissive map.
+    pub fn writes_glow(&self) -> bool {
+        self.program().is_some_and(Program::writes_glow) || self.layers.iter().any(|l| l.tex.writes_glow())
+    }
+
+    fn expr_out(&self, p: Vec3, n: Vec3, curv: f32) -> ExprOut {
+        match self.program() {
+            Some(prog) => prog.eval(p, n, f64::from(curv), self.seed),
+            None => ExprOut::default(),
         }
-        (self.color_at(t), t as f32, bumped)
+    }
+
+    /// Relief normal at `p`: the gradient of the height field, tilted off `n`. With an expression
+    /// the height is in model units (gradient taken as is); otherwise `bump` scales the pattern's
+    /// height. `h0` is the height at `p`. The slope is capped so sharp edges stay shaded rather
+    /// than turning black.
+    fn relief_normal(&self, p: Vec3, n: Vec3, curv: f32, h0: f64, from_expr: bool) -> Vec3 {
+        let e = (self.scale * 0.02).max(1e-5);
+        let height = |q: Vec3| {
+            if from_expr {
+                self.expr_out(q, n, curv).height.unwrap_or(0.0)
+            } else {
+                self.value(q, n).1
+            }
+        };
+        let amount = if from_expr { 1.0 } else { self.bump };
+        let grad = Vec3::new(
+            height(p + Vec3::new(e, 0.0, 0.0)) - h0,
+            height(p + Vec3::new(0.0, e, 0.0)) - h0,
+            height(p + Vec3::new(0.0, 0.0, e)) - h0,
+        ) * (amount / e);
+        let tangential = grad - n * grad.dot(n);
+        let len = tangential.len();
+        let tangential = if len > 1.5 { tangential * (1.5 / len) } else { tangential };
+        (n - tangential).normalized()
+    }
+
+    /// The texture's own look at a point, before any layer: the expression's outputs where it
+    /// assigns them, the pattern's values elsewhere.
+    fn base_shade(&self, p: Vec3, n: Vec3, curv: f32, mat_rough: f32, mat_metal: f32) -> Shade {
+        let (t, height) = self.value(p, n);
+        let ex = self.expr_out(p, n, curv);
+        let bumped = match ex.height {
+            Some(h) => self.relief_normal(p, n, curv, h, true),
+            None if self.bump > 0.0 => self.relief_normal(p, n, curv, height, false),
+            None => n,
+        };
+        Shade {
+            color: ex.color.unwrap_or_else(|| self.color_at(t)),
+            delta: bumped - n,
+            rough: ex.rough.unwrap_or(mat_rough + (t as f32 - 0.5) * 2.0 * self.rough_var),
+            metal: ex.metal.unwrap_or(mat_metal),
+            glow: ex.glow.unwrap_or([0.0; 3]),
+        }
     }
 }
 
@@ -394,6 +478,48 @@ impl Layer {
             m = 1.0 - m;
         }
         m * self.opacity.clamp(0.0, 1.0) as f64
+    }
+
+    /// Blends this layer into `s` with weight `w` (already mask-weighted). A layer with an
+    /// expression only changes the outputs it assigns; the rest of the surface shows through.
+    fn apply(&self, s: &mut Shade, p: Vec3, n: Vec3, curv: f32, w: f32, mat_rough: f32) {
+        let mix = |a: f32, b: f32| a + (b - a) * w;
+        let mix3 = |a: [f32; 3], b: [f32; 3]| [mix(a[0], b[0]), mix(a[1], b[1]), mix(a[2], b[2])];
+        if self.tex.expr.is_some() {
+            let ex = self.tex.expr_out(p, n, curv);
+            if let Some(c) = ex.color {
+                s.color = mix3(s.color, c);
+            }
+            if let Some(g) = ex.glow {
+                s.glow = mix3(s.glow, g);
+            }
+            if let Some(h) = ex.height {
+                let lb = self.tex.relief_normal(p, n, curv, h, true);
+                s.delta = s.delta * f64::from(1.0 - w) + (lb - n) * f64::from(w);
+            }
+            if let Some(r) = self.roughness.or(ex.rough) {
+                s.rough = mix(s.rough, r);
+            }
+            if let Some(m) = self.metallic.or(ex.metal) {
+                s.metal = mix(s.metal, m);
+            }
+            return;
+        }
+        let (lt, lh) = self.tex.value(p, n);
+        let lt = lt as f32;
+        s.color = mix3(s.color, self.tex.color_at(f64::from(lt)));
+        if self.tex.bump > 0.0 {
+            let lb = self.tex.relief_normal(p, n, curv, lh, false);
+            s.delta = s.delta * f64::from(1.0 - w) + (lb - n) * f64::from(w);
+        }
+        if let Some(r) = self.roughness {
+            s.rough = mix(s.rough, r);
+        } else if self.tex.rough_var != 0.0 {
+            s.rough = mix(s.rough, mat_rough + (lt - 0.5) * 2.0 * self.tex.rough_var);
+        }
+        if let Some(m) = self.metallic {
+            s.metal = mix(s.metal, m);
+        }
     }
 }
 
@@ -687,6 +813,8 @@ pub struct Shade {
     pub delta: Vec3,
     pub rough: f32,
     pub metal: f32,
+    /// Emitted light added on top of the lit colour (zero unless an expression sets `glow`).
+    pub glow: [f32; 3],
 }
 
 /// Signed mean curvature per vertex, scaled by the mesh size so the masks do not depend on units
@@ -760,53 +888,38 @@ impl Texture {
     /// `n` is the face normal (used for the relief); `mask_n` is the smooth normal that layer masks
     /// read, so mask edges follow the surface instead of the triangles.
     pub fn shade(&self, p: Vec3, n: Vec3, mask_n: Vec3, curv: f32, mat_rough: f32, mat_metal: f32) -> Shade {
-        let (color, t, bumped) = self.sample(p, n);
-        let mut s = Shade {
-            color,
-            delta: bumped - n,
-            rough: mat_rough + (t - 0.5) * 2.0 * self.rough_var,
-            metal: mat_metal,
-        };
+        let mut s = self.base_shade(p, n, curv, mat_rough, mat_metal);
         for layer in &self.layers {
             let mut w = layer.weight(p, mask_n, curv);
             if w <= 0.0 {
                 continue;
             }
-            let (lc, lt, lb) = match &layer.projection {
-                Some(proj) => match proj.sample(p, mask_n) {
-                    Some((c, cover)) => {
-                        w *= cover as f64;
-                        // projected layers carry no relief or pattern roughness of their own
-                        (c, 0.5, n)
-                    }
-                    None => continue,
-                },
-                None => layer.tex.sample(p, n),
-            };
-            if w <= 0.0 {
-                continue;
-            }
-            let wf = w as f32;
-            let mix = |a: f32, b: f32| a + (b - a) * wf;
-            s.color = [mix(s.color[0], lc[0]), mix(s.color[1], lc[1]), mix(s.color[2], lc[2])];
-            if layer.tex.bump > 0.0 {
-                s.delta = s.delta * (1.0 - w) + (lb - n) * w;
-            }
-            if let Some(r) = layer.roughness {
-                s.rough = mix(s.rough, r);
-            } else if layer.tex.rough_var != 0.0 {
-                s.rough = mix(s.rough, mat_rough + (lt - 0.5) * 2.0 * layer.tex.rough_var);
-            }
-            if let Some(m) = layer.metallic {
-                s.metal = mix(s.metal, m);
+            if let Some(proj) = &layer.projection {
+                // a projected photo blends its colour only (no relief or pattern roughness of its own)
+                let Some((c, cover)) = proj.sample(p, mask_n) else { continue };
+                w *= f64::from(cover);
+                let wf = w as f32;
+                let mix = |a: f32, b: f32| a + (b - a) * wf;
+                s.color = [mix(s.color[0], c[0]), mix(s.color[1], c[1]), mix(s.color[2], c[2])];
+                if let Some(r) = layer.roughness {
+                    s.rough = mix(s.rough, r);
+                }
+                if let Some(m) = layer.metallic {
+                    s.metal = mix(s.metal, m);
+                }
+            } else {
+                layer.apply(&mut s, p, n, curv, w as f32, mat_rough);
             }
         }
         s
     }
 
-    /// True when a layer needs per-vertex curvature.
+    /// True when a layer needs per-vertex curvature (a cavity or edge mask, or an expression that
+    /// reads `curv`).
     pub fn needs_curvature(&self) -> bool {
-        self.layers.iter().any(|l| l.masks.iter().any(|k| matches!(k, Mask::Cavity | Mask::Edges)))
+        let expr_reads_curv = |t: &Texture| t.expr.as_deref().is_some_and(|e| e.contains("curv"));
+        expr_reads_curv(self)
+            || self.layers.iter().any(|l| l.masks.iter().any(|k| matches!(k, Mask::Cavity | Mask::Edges)) || expr_reads_curv(&l.tex))
     }
 }
 
@@ -818,6 +931,8 @@ pub struct Baked {
     /// glTF layout: green = roughness, blue = metallic.
     pub rough_metal: Vec<u8>,
     pub normal: Vec<u8>,
+    /// Emissive PNG, only when a texture expression writes `glow`.
+    pub emissive: Option<Vec<u8>>,
 }
 
 pub fn has_textures(mesh: &PolyMesh) -> bool {
@@ -830,7 +945,8 @@ pub fn bake(mesh: &PolyMesh) -> Result<Option<Baked>, String> {
     let res = raw.res as u32;
     let png = |img: &[u8]| crate::render::encode_png_rgb(res, res, img);
     let (base_color, rough_metal, normal) = (png(&raw.base), png(&raw.rough_metal), png(&raw.normal));
-    Ok(Some(Baked { mesh: raw.mesh, base_color, rough_metal, normal }))
+    let emissive = raw.emissive.as_deref().map(png);
+    Ok(Some(Baked { mesh: raw.mesh, base_color, rough_metal, normal, emissive }))
 }
 
 /// Uncompressed RGB atlases of a bake, `res` x `res` pixels each.
@@ -840,6 +956,7 @@ pub struct RawBake {
     pub base: Vec<u8>,
     pub rough_metal: Vec<u8>,
     pub normal: Vec<u8>,
+    pub emissive: Option<Vec<u8>>,
 }
 
 /// [`bake`] without PNG encoding.
@@ -854,11 +971,12 @@ pub fn bake_raw(mesh: &PolyMesh) -> Result<Option<RawBake>, String> {
     let (normals, offsets) = out.compute_corner_normals_flat();
     let curv_v = if mesh_needs_curvature(&out) { vertex_curvature(&out) } else { Vec::new() };
 
-    let mut base = vec![0u8; res * res * 3];
-    let mut rm = vec![0u8; res * res * 3];
-    let mut nm = vec![0u8; res * res * 3];
-    let mut filled = vec![false; res * res];
+    let glow = out.materials.iter().any(|m| m.texture.as_deref().is_some_and(|t| t.writes_glow()));
 
+    // Each triangle's image-space setup is computed once; the shading then runs over horizontal
+    // row bands in parallel, each band written by exactly one worker so the output is the same
+    // for any thread count.
+    let mut tris: Vec<BakeTri> = Vec::with_capacity(out.faces.len() * 2);
     for (fi, f) in out.faces.iter().enumerate() {
         if f.uvs.len() != f.verts.len() {
             continue;
@@ -881,45 +999,139 @@ pub fn bake_raw(mesh: &PolyMesh) -> Result<Option<RawBake>, String> {
             let uv_det = du1 * dv2 - du2 * dv1;
             let tangent = ((e1 * dv2 - e2 * dv1) * (1.0 / uv_det)).normalized();
             let bitangent = ((e2 * du1 - e1 * du2) * (1.0 / uv_det)).normalized();
+            let bounds = [
+                uv.iter().map(|p| p.0).fold(f64::MAX, f64::min).floor().max(0.0) as usize,
+                uv.iter().map(|p| p.0).fold(f64::MIN, f64::max).ceil().min(res as f64) as usize,
+                uv.iter().map(|p| p.1).fold(f64::MAX, f64::min).floor().max(0.0) as usize,
+                uv.iter().map(|p| p.1).fold(f64::MIN, f64::max).ceil().min(res as f64) as usize,
+            ];
+            tris.push(BakeTri { mat, face_n, uv, pos, nrm, cv, det, tangent, bitangent, bounds });
+        }
+    }
 
-            let lo_x = uv.iter().map(|p| p.0).fold(f64::MAX, f64::min).floor().max(0.0) as usize;
-            let hi_x = uv.iter().map(|p| p.0).fold(f64::MIN, f64::max).ceil().min(res as f64) as usize;
-            let lo_y = uv.iter().map(|p| p.1).fold(f64::MAX, f64::min).floor().max(0.0) as usize;
-            let hi_y = uv.iter().map(|p| p.1).fold(f64::MIN, f64::max).ceil().min(res as f64) as usize;
-            for y in lo_y..hi_y {
-                for x in lo_x..hi_x {
-                    let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
-                    let w1 = ((px - uv[0].0) * (uv[2].1 - uv[0].1) - (uv[2].0 - uv[0].0) * (py - uv[0].1)) / det;
-                    let w2 = ((uv[1].0 - uv[0].0) * (py - uv[0].1) - (px - uv[0].0) * (uv[1].1 - uv[0].1)) / det;
-                    let w0 = 1.0 - w1 - w2;
-                    if w0 < -0.01 || w1 < -0.01 || w2 < -0.01 {
-                        continue;
-                    }
-                    let p = pos[0] * w0 + pos[1] * w1 + pos[2] * w2;
-                    let n = (nrm[0] * w0 + nrm[1] * w1 + nrm[2] * w2).normalized();
-                    let (color, rough, metal, bumped) = match &mat.texture {
-                        Some(tex) => {
-                            let n_face = if face_n.len_sq() > 0.0 { face_n } else { n };
-                            let curv = (cv[0] as f64 * w0 + cv[1] as f64 * w1 + cv[2] as f64 * w2) as f32;
-                            let s = tex.shade(p, n_face, n, curv, mat.roughness, mat.metallic);
-                            (s.color, s.rough.clamp(0.02, 1.0), s.metal, (s.delta + n).normalized())
-                        }
-                        None => ([mat.color[0], mat.color[1], mat.color[2]], mat.roughness, mat.metallic, n),
-                    };
-                    let i = (y * res + x) * 3;
-                    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
-                    base[i..i + 3].copy_from_slice(&[byte(color[0]), byte(color[1]), byte(color[2])]);
-                    rm[i..i + 3].copy_from_slice(&[255, byte(rough), byte(metal)]);
-                    let ts = Vec3::new(bumped.dot(tangent), bumped.dot(bitangent), bumped.dot(n).max(0.05)).normalized();
-                    let half = |v: f64| byte(v as f32 * 0.5 + 0.5);
-                    nm[i..i + 3].copy_from_slice(&[half(ts.x), half(ts.y), half(ts.z)]);
-                    filled[y * res + x] = true;
+    let mut base = vec![0u8; res * res * 3];
+    let mut rm = vec![0u8; res * res * 3];
+    let mut nm = vec![0u8; res * res * 3];
+    let mut em = vec![0u8; res * res * 3];
+    let mut filled = vec![false; res * res];
+    {
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 16);
+        let band_rows = res.div_ceil(threads * 4).max(1);
+        let band_px = band_rows * res;
+        let bands: Vec<BakeBand> = base
+            .chunks_mut(band_px * 3)
+            .zip(rm.chunks_mut(band_px * 3))
+            .zip(nm.chunks_mut(band_px * 3))
+            .zip(em.chunks_mut(band_px * 3))
+            .zip(filled.chunks_mut(band_px))
+            .enumerate()
+            .map(|(k, ((((base, rm), nm), em), filled))| BakeBand {
+                y0: k * band_rows,
+                y1: ((k + 1) * band_rows).min(res),
+                base,
+                rm,
+                nm,
+                em,
+                filled,
+            })
+            .collect();
+        if threads <= 1 || cfg!(target_arch = "wasm32") {
+            // WebAssembly has no threads: bake on this one
+            for mut band in bands {
+                shade_band(&mut band, &tris, res, glow);
+            }
+        } else {
+            let queue = std::sync::Mutex::new(bands);
+            std::thread::scope(|scope| {
+                for _ in 0..threads {
+                    scope.spawn(|| loop {
+                        let next = queue.lock().ok().and_then(|mut q| q.pop());
+                        let Some(mut band) = next else { break };
+                        shade_band(&mut band, &tris, res, glow);
+                    });
                 }
+            });
+        }
+    }
+    let mut images: Vec<&mut Vec<u8>> = vec![&mut base, &mut rm, &mut nm];
+    if glow {
+        images.push(&mut em);
+    }
+    dilate(&mut images, &mut filled, res, 4);
+    let emissive = glow.then_some(em);
+    Ok(Some(RawBake { mesh: out, res, base, rough_metal: rm, normal: nm, emissive }))
+}
+
+/// One triangle of a bake, set up in image space.
+struct BakeTri<'a> {
+    mat: &'a crate::mesh::Material,
+    face_n: Vec3,
+    /// Corner positions in image pixels (y down).
+    uv: [(f64, f64); 3],
+    pos: [Vec3; 3],
+    nrm: [Vec3; 3],
+    cv: [f32; 3],
+    det: f64,
+    tangent: Vec3,
+    bitangent: Vec3,
+    /// Pixel bounds: x start, x end, y start, y end (both exclusive).
+    bounds: [usize; 4],
+}
+
+/// A band of image rows, written by one worker. Rows `y0..y1` of every atlas.
+struct BakeBand<'a> {
+    y0: usize,
+    y1: usize,
+    base: &'a mut [u8],
+    rm: &'a mut [u8],
+    nm: &'a mut [u8],
+    em: &'a mut [u8],
+    filled: &'a mut [bool],
+}
+
+/// Shades every texel of `tris` that falls inside `band`.
+fn shade_band(band: &mut BakeBand, tris: &[BakeTri], res: usize, glow: bool) {
+    let byte = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+    for t in tris {
+        let [x0, x1, ty0, ty1] = t.bounds;
+        for y in ty0.max(band.y0)..ty1.min(band.y1) {
+            for x in x0..x1 {
+                let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
+                let uv = t.uv;
+                let w1 = ((px - uv[0].0) * (uv[2].1 - uv[0].1) - (uv[2].0 - uv[0].0) * (py - uv[0].1)) / t.det;
+                let w2 = ((uv[1].0 - uv[0].0) * (py - uv[0].1) - (px - uv[0].0) * (uv[1].1 - uv[0].1)) / t.det;
+                let w0 = 1.0 - w1 - w2;
+                if w0 < -0.01 || w1 < -0.01 || w2 < -0.01 {
+                    continue;
+                }
+                let p = t.pos[0] * w0 + t.pos[1] * w1 + t.pos[2] * w2;
+                let n = (t.nrm[0] * w0 + t.nrm[1] * w1 + t.nrm[2] * w2).normalized();
+                let (color, rough, metal, bumped, lit) = match &t.mat.texture {
+                    Some(tex) => {
+                        let n_face = if t.face_n.len_sq() > 0.0 { t.face_n } else { n };
+                        let curv = (f64::from(t.cv[0]) * w0 + f64::from(t.cv[1]) * w1 + f64::from(t.cv[2]) * w2) as f32;
+                        let s = tex.shade(p, n_face, n, curv, t.mat.roughness, t.mat.metallic);
+                        (s.color, s.rough.clamp(0.02, 1.0), s.metal, (s.delta + n).normalized(), s.glow)
+                    }
+                    None => {
+                        let c = t.mat.color;
+                        ([c[0], c[1], c[2]], t.mat.roughness, t.mat.metallic, n, [0.0; 3])
+                    }
+                };
+                let local = (y - band.y0) * res + x;
+                let i = local * 3;
+                band.base[i..i + 3].copy_from_slice(&[byte(color[0]), byte(color[1]), byte(color[2])]);
+                if glow {
+                    band.em[i..i + 3].copy_from_slice(&[byte(lit[0]), byte(lit[1]), byte(lit[2])]);
+                }
+                band.rm[i..i + 3].copy_from_slice(&[255, byte(rough), byte(metal)]);
+                let ts = Vec3::new(bumped.dot(t.tangent), bumped.dot(t.bitangent), bumped.dot(n).max(0.05)).normalized();
+                let half = |v: f64| byte(v as f32 * 0.5 + 0.5);
+                band.nm[i..i + 3].copy_from_slice(&[half(ts.x), half(ts.y), half(ts.z)]);
+                band.filled[local] = true;
             }
         }
     }
-    dilate(&mut [&mut base, &mut rm, &mut nm], &mut filled, res, 4);
-    Ok(Some(RawBake { mesh: out, res, base, rough_metal: rm, normal: nm }))
 }
 
 /// Grow each chart outwards so filtering at its edge never picks up empty pixels.
