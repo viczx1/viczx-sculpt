@@ -764,7 +764,7 @@ fn allowed_pipe_kwargs(op_name: &str) -> Option<&'static [&'static str]> {
         "rig" | "pose" => &[],
         "uv_box" => &["scale"],
         "paint" => &["preset", "pattern", "colors", "scale", "stretch", "warp", "grain", "bump", "seed", "res", "roughness", "metallic", "rough_var", "faces", "tag"],
-        "layer" => &["preset", "pattern", "colors", "mask", "opacity", "soft", "invert", "scale", "stretch", "warp", "grain", "bump", "seed", "roughness", "metallic", "rough_var"],
+        "layer" => &["preset", "pattern", "colors", "mask", "opacity", "soft", "invert", "scale", "stretch", "warp", "grain", "bump", "seed", "roughness", "metallic", "rough_var", "image", "project", "center", "size", "up", "backfaces"],
         "blend" => &["k", "res", "cut", "tris"],
         "displace" => &["amp", "scale", "seed", "octaves"],
         "rock" => &["r", "radius", "segs", "seed", "rough", "rot", "rotate", "at", "center", "z0"],
@@ -950,16 +950,28 @@ fn paint_mesh(mesh: &mut PolyMesh, pos: &[Val], kw: &HashMap<String, Val>, ctx: 
 
 /// `layer(name, mask=..., opacity=, soft=, invert=, ...)`: adds a layer over the most recently
 /// painted material. The name and colour/pattern options are those of `paint(...)`.
-fn layer_mesh(mesh: &mut PolyMesh, pos: &[Val], kw: &HashMap<String, Val>, ctx: &str) -> Result<(), String> {
+fn layer_mesh(
+    mesh: &mut PolyMesh,
+    pos: &[Val],
+    kw: &HashMap<String, Val>,
+    ctx: &str,
+    scene: &viczx_sculpt_core::Scene,
+) -> Result<(), String> {
     use viczx_sculpt_core::texture::Layer;
     let Some(idx) = mesh.materials.iter().rposition(|m| m.texture.is_some()) else {
         return Err(format!("{ctx}: call paint(...) before layer(...)"));
     };
-    let (mut tex, _, _) = texture_from_args(pos, kw, ctx)?;
+    let image_layer = pos.first().and_then(|v| v.as_str(ctx).ok()) == Some("image") || kw.contains_key("image");
+    let (mut tex, _, _) = if image_layer {
+        texture_from_args(&[], &HashMap::new(), ctx)?
+    } else {
+        texture_from_args(pos, kw, ctx)?
+    };
     tex.layers.clear();
     let num = |key: &str| kw.get(key).map(|v| v.as_num(ctx)).transpose();
     let opacity = num("opacity")?.unwrap_or(1.0);
-    let soft = num("soft")?.unwrap_or(0.05);
+    // For image layers `soft` is the facing fade of the projection (default 0.2); the masks keep 0.05.
+    let soft = num("soft")?.unwrap_or(if image_layer { 0.2 } else { 0.05 });
     if soft.is_nan() || soft < 0.0 {
         return Err(format!("{ctx}: soft must be zero or positive"));
     }
@@ -968,19 +980,61 @@ fn layer_mesh(mesh: &mut PolyMesh, pos: &[Val], kw: &HashMap<String, Val>, ctx: 
         Some(v) => parse_mask_value(v, ctx)?,
         None => Vec::new(),
     };
+    let projection = if image_layer {
+        Some(image_projection(mesh, kw, soft, scene, ctx)?)
+    } else {
+        None
+    };
     let layer = Layer {
         tex,
         opacity: opacity.clamp(0.0, 1.0) as f32,
         roughness: num("roughness")?.map(|v| v.clamp(0.0, 1.0) as f32),
         metallic: num("metallic")?.map(|v| v.clamp(0.0, 1.0) as f32),
         masks,
-        soft,
+        soft: if image_layer { 0.05 } else { soft },
         invert,
+        projection,
     };
     if let Some(tex) = mesh.materials[idx].texture.as_mut() {
         tex.layers.push(layer);
     }
     Ok(())
+}
+
+/// The projected image of `layer("image", ...)`. The file goes through the scene's usual rules
+/// (sandbox, allowed roots), so a missing or forbidden file is reported here.
+fn image_projection(
+    mesh: &PolyMesh,
+    kw: &HashMap<String, Val>,
+    soft: f64,
+    scene: &viczx_sculpt_core::Scene,
+    ctx: &str,
+) -> Result<viczx_sculpt_core::texture::Projection, String> {
+    use viczx_sculpt_core::texture::Projection;
+    let path = kw
+        .get("image")
+        .ok_or_else(|| format!("{ctx}: layer(\"image\") needs image=\"file.png\""))?
+        .as_str(ctx)?;
+    let project = kw
+        .get("project")
+        .ok_or_else(|| format!("{ctx}: layer(\"image\") needs project=(dx, dy, dz), the direction the projector points"))?
+        .as_vec3(ctx)?;
+    let up = match kw.get("up") {
+        Some(v) => v.as_vec3(ctx)?.to_array(),
+        None => [0.0, 0.0, 1.0],
+    };
+    let center = match kw.get("center") {
+        Some(v) => Some(v.as_vec3(ctx)?.to_array()),
+        None => None,
+    };
+    let size = kw.get("size").map(|v| v.as_num(ctx)).transpose()?;
+    let backfaces = kw.get("backfaces").map(|v| v.as_bool(ctx)).transpose()?.unwrap_or(false);
+    let bytes = scene.load_asset_bytes(path).map_err(|e| format!("{ctx}: {e}"))?;
+    let mut proj = Projection::new(path, bytes, project.to_array(), up).map_err(|e| format!("{ctx}: {e}"))?;
+    proj.backfaces = backfaces;
+    proj.soft = soft;
+    proj.place(center, size, &mesh.verts).map_err(|e| format!("{ctx}: {e}"))?;
+    Ok(proj)
 }
 
 /// A mask given as a name (`"up"`) or a tuple (`("sphere", (x, y, z), r)`), or a list of them.
@@ -3472,7 +3526,7 @@ impl<'a> Parser<'a> {
                 Ok(mesh)
             }
             "layer" => {
-                layer_mesh(&mut mesh, &pos, &kw, &ctx)?;
+                layer_mesh(&mut mesh, &pos, &kw, &ctx, self.scene)?;
                 Ok(mesh)
             }
             "uv_box" => {

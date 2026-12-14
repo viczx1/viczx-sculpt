@@ -2,9 +2,12 @@
 //! seams and no stretching: the preview renderer evaluates it per pixel and GLB export bakes it
 //! into base colour, roughness/metallic and normal maps.
 
-use crate::math::Vec3;
+use crate::image_io::{decode_rgb8, RgbImage};
+use crate::math::{Aabb, Vec3};
 use crate::mesh::PolyMesh;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Pattern {
@@ -375,6 +378,9 @@ pub struct Layer {
     /// Flips the combined mask.
     #[serde(default)]
     pub invert: bool,
+    /// When set, the layer shows this projected image instead of its own pattern (`layer("image", ...)`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub projection: Option<Projection>,
 }
 
 impl Layer {
@@ -389,6 +395,288 @@ impl Layer {
         }
         m * self.opacity.clamp(0.0, 1.0) as f64
     }
+}
+
+/// Image bytes of a projection, decoded at most once and shared by every clone of the layer.
+pub struct ImageSource {
+    pub bytes: Arc<Vec<u8>>,
+    decoded: OnceLock<Result<RgbImage, String>>,
+}
+
+impl ImageSource {
+    pub fn new(bytes: Vec<u8>) -> Self {
+        Self { bytes: Arc::new(bytes), decoded: OnceLock::new() }
+    }
+
+    /// The decoded pixels, decoding on first use.
+    pub fn decoded(&self) -> Result<&RgbImage, &str> {
+        match self.decoded.get_or_init(|| decode_rgb8(&self.bytes)) {
+            Ok(img) => Ok(img),
+            Err(e) => Err(e.as_str()),
+        }
+    }
+}
+
+impl std::fmt::Debug for ImageSource {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ImageSource").field("bytes", &self.bytes.len()).finish()
+    }
+}
+
+/// Orthographic projection of an image onto a surface. The projector looks along `dir` (it points
+/// into the model); the image plane is perpendicular to it, `size` model units wide, centred on
+/// `center`, with `up` pointing to the top row of the image. Seen from the projector the image is
+/// upright and not mirrored.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Projection {
+    /// File the image was read from. Kept so the layer can be described; the bytes are not serialised.
+    pub path: String,
+    /// Unit direction the projector points into the model.
+    pub dir: [f64; 3],
+    /// Unit "up" hint for the image; made perpendicular to `dir` internally.
+    pub up: [f64; 3],
+    pub center: [f64; 3],
+    /// Image width in model units (height follows the image aspect ratio).
+    pub size: f64,
+    /// Project onto faces turned away from the projector too.
+    #[serde(default)]
+    pub backfaces: bool,
+    /// Width of the fade (in cosine of the angle to the projector) at grazing faces.
+    #[serde(default = "default_projection_soft")]
+    pub soft: f64,
+    /// Decoded image source. Absent after deserialisation, in which case the layer paints nothing.
+    #[serde(skip)]
+    pub source: Option<Arc<ImageSource>>,
+}
+
+fn default_projection_soft() -> f64 {
+    0.2
+}
+
+impl PartialEq for Projection {
+    fn eq(&self, o: &Self) -> bool {
+        self.path == o.path
+            && self.dir == o.dir
+            && self.up == o.up
+            && self.center == o.center
+            && self.size == o.size
+            && self.backfaces == o.backfaces
+            && self.soft == o.soft
+            && match (&self.source, &o.source) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (None, None) => true,
+                _ => false,
+            }
+    }
+}
+
+impl Projection {
+    /// Decode `bytes` (PNG or JPEG) and aim the projector along `dir`. The placement is fitted to
+    /// the mesh by [`Projection::place`].
+    pub fn new(path: &str, bytes: Vec<u8>, dir: [f64; 3], up: [f64; 3]) -> Result<Self, String> {
+        let d = Vec3::from_array(dir);
+        let u = Vec3::from_array(up);
+        if !(d.is_finite() && d.len_sq() > 1e-18) {
+            return Err("project must be a non-zero direction".into());
+        }
+        if !(u.is_finite() && u.len_sq() > 1e-18) || d.normalized().cross(u).len_sq() < 1e-12 {
+            return Err("up must be a non-zero direction that is not parallel to project".into());
+        }
+        let source = ImageSource::new(bytes);
+        source.decoded().map_err(|e| format!("image '{path}': {e}"))?;
+        Ok(Self {
+            path: path.to_string(),
+            dir: d.normalized().to_array(),
+            up: u.normalized().to_array(),
+            center: [0.0; 3],
+            size: 1.0,
+            backfaces: false,
+            soft: default_projection_soft(),
+            source: Some(Arc::new(source)),
+        })
+    }
+
+    /// Image right, image up (both in the image plane) and the projector direction.
+    fn basis(&self) -> (Vec3, Vec3, Vec3) {
+        let d = Vec3::from_array(self.dir).normalized();
+        // seen along d with `up`, the right-hand side is d x up
+        let r = d.cross(Vec3::from_array(self.up)).normalized();
+        let u = r.cross(d).normalized();
+        (r, u, d)
+    }
+
+    /// Set the centre and width. Unset values fit the image to the vertices: centred on their
+    /// bounding box, and wide enough that the whole part lies inside the image.
+    pub fn place(&mut self, center: Option<[f64; 3]>, size: Option<f64>, verts: &[Vec3]) -> Result<(), String> {
+        let aspect = self.aspect()?;
+        let (r, u, _) = self.basis();
+        let mut bounds = Aabb::empty();
+        for &v in verts {
+            bounds.include(v);
+        }
+        let c = match center {
+            Some(c) => Vec3::from_array(c),
+            None if bounds.is_valid() => bounds.center(),
+            None => Vec3::ZERO,
+        };
+        let size = match size {
+            Some(s) => s,
+            None => {
+                let (mut ex, mut ey) = (0.0f64, 0.0f64);
+                for &v in verts {
+                    let rel = v - c;
+                    ex = ex.max(rel.dot(r).abs());
+                    ey = ey.max(rel.dot(u).abs());
+                }
+                (2.0 * ex).max(2.0 * ey / aspect).max(1e-6)
+            }
+        };
+        if !(size.is_finite() && size > 0.0) {
+            return Err("size must be a positive number of model units".into());
+        }
+        self.center = c.to_array();
+        self.size = size;
+        Ok(())
+    }
+
+    /// Image height over width.
+    fn aspect(&self) -> Result<f64, String> {
+        let img = self.image()?;
+        Ok(img.height as f64 / img.width.max(1) as f64)
+    }
+
+    fn image(&self) -> Result<&RgbImage, String> {
+        let src = self.source.as_ref().ok_or_else(|| format!("image '{}' has no pixel data", self.path))?;
+        src.decoded().map_err(|e| format!("image '{}': {e}", self.path))
+    }
+
+    /// Colour (display sRGB, 0..1) and coverage (0..1) of the image at model point `p` seen from
+    /// the projector, for a surface with the smooth normal `n`. `None` when the point is outside
+    /// the image or turned away from the projector.
+    pub fn sample(&self, p: Vec3, n: Vec3) -> Option<([f32; 3], f32)> {
+        let img = self.source.as_ref()?.decoded().ok()?;
+        let (r, u, d) = self.basis();
+        let rel = p - Vec3::from_array(self.center);
+        let aspect = img.height as f64 / img.width.max(1) as f64;
+        let height = self.size * aspect;
+        let s = rel.dot(r) / self.size + 0.5;
+        let t = 0.5 - rel.dot(u) / height;
+        if !(0.0..1.0).contains(&s) || !(0.0..1.0).contains(&t) {
+            return None;
+        }
+        let facing = if self.backfaces { 1.0 } else { ramp(n.dot(d * -1.0), 0.0, self.soft.max(1e-3)) };
+        if facing <= 0.0 {
+            return None;
+        }
+        let (w, h) = (img.width, img.height);
+        let fx = (s * w as f64 - 0.5).clamp(0.0, (w - 1) as f64);
+        let fy = (t * h as f64 - 0.5).clamp(0.0, (h - 1) as f64);
+        let (x0, y0) = (fx.floor() as usize, fy.floor() as usize);
+        let (x1, y1) = ((x0 + 1).min(w - 1), (y0 + 1).min(h - 1));
+        let (ax, ay) = (fx - x0 as f64, fy - y0 as f64);
+        let px = |x: usize, y: usize, k: usize| img.rgb[(y * w + x) * 3 + k] as f64 / 255.0;
+        let mut out = [0.0f32; 3];
+        for (k, o) in out.iter_mut().enumerate() {
+            let top = px(x0, y0, k) * (1.0 - ax) + px(x1, y0, k) * ax;
+            let bottom = px(x0, y1, k) * (1.0 - ax) + px(x1, y1, k) * ax;
+            *o = (top * (1.0 - ay) + bottom * ay) as f32;
+        }
+        Some((out, facing as f32))
+    }
+}
+
+/// A connected region of an unwrapped mesh: faces joined across edges whose UVs agree.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UvChart {
+    pub faces: Vec<usize>,
+    /// Summed UV-space area of the chart's faces (0..1 UV units).
+    pub area: f64,
+    /// Area-weighted UV centre of the chart.
+    pub centre: [f32; 2],
+}
+
+/// Charts of an unwrapped mesh (faces must carry one UV per corner), largest first.
+pub fn uv_charts(mesh: &PolyMesh) -> Vec<UvChart> {
+    let nf = mesh.faces.len();
+    let mut parent: Vec<usize> = (0..nf).collect();
+    fn find(parent: &mut [usize], mut x: usize) -> usize {
+        while parent[x] != x {
+            parent[x] = parent[parent[x]];
+            x = parent[x];
+        }
+        x
+    }
+    // (min vertex, max vertex) -> (face, uv at min, uv at max) for every face edge
+    type EdgeUse = (usize, [i64; 2], [i64; 2]);
+    let mut edges: HashMap<(usize, usize), Vec<EdgeUse>> = HashMap::new();
+    let q = |uv: [f32; 2]| [(uv[0] as f64 * 1e5).round() as i64, (uv[1] as f64 * 1e5).round() as i64];
+    for (fi, f) in mesh.faces.iter().enumerate() {
+        let k = f.verts.len();
+        if f.uvs.len() != k {
+            continue;
+        }
+        for i in 0..k {
+            let j = (i + 1) % k;
+            let (a, b) = (f.verts[i], f.verts[j]);
+            if a == b {
+                continue;
+            }
+            let (ua, ub) = (q(f.uvs[i]), q(f.uvs[j]));
+            let key = (a.min(b), a.max(b));
+            let (at_min, at_max) = if a < b { (ua, ub) } else { (ub, ua) };
+            edges.entry(key).or_default().push((fi, at_min, at_max));
+        }
+    }
+    for uses in edges.values() {
+        for (idx, first) in uses.iter().enumerate() {
+            for second in &uses[idx + 1..] {
+                if first.1 == second.1 && first.2 == second.2 {
+                    let (ra, rb) = (find(&mut parent, first.0), find(&mut parent, second.0));
+                    if ra != rb {
+                        parent[ra] = rb;
+                    }
+                }
+            }
+        }
+    }
+    let mut groups: HashMap<usize, UvChart> = HashMap::new();
+    for (fi, f) in mesh.faces.iter().enumerate() {
+        if f.uvs.len() != f.verts.len() || f.verts.len() < 3 {
+            continue;
+        }
+        let root = find(&mut parent, fi);
+        let k = f.verts.len();
+        // shoelace area and centroid of the UV polygon
+        let (mut area2, mut cx, mut cy) = (0.0f64, 0.0f64, 0.0f64);
+        for i in 0..k {
+            let (p0, p1) = (f.uvs[i], f.uvs[(i + 1) % k]);
+            let (x0, y0, x1, y1) = (p0[0] as f64, p0[1] as f64, p1[0] as f64, p1[1] as f64);
+            let cross = x0 * y1 - x1 * y0;
+            area2 += cross;
+            cx += (x0 + x1) * cross;
+            cy += (y0 + y1) * cross;
+        }
+        let face_area = (area2 * 0.5).abs();
+        let chart = groups.entry(root).or_insert_with(|| UvChart { faces: Vec::new(), area: 0.0, centre: [0.0; 2] });
+        chart.faces.push(fi);
+        // accumulate area-weighted centroid numerator in `centre`, normalised below
+        if area2.abs() > 0.0 {
+            chart.centre[0] += (cx / (3.0 * area2) * face_area) as f32;
+            chart.centre[1] += (cy / (3.0 * area2) * face_area) as f32;
+        }
+        chart.area += face_area;
+    }
+    let mut out: Vec<UvChart> = groups
+        .into_values()
+        .map(|mut c| {
+            if c.area > 0.0 {
+                c.centre = [(c.centre[0] as f64 / c.area) as f32, (c.centre[1] as f64 / c.area) as f32];
+            }
+            c
+        })
+        .collect();
+    out.sort_by(|a, b| b.area.total_cmp(&a.area).then(a.faces[0].cmp(&b.faces[0])));
+    out
 }
 
 /// Surface look at one point after the base texture and all layers.
@@ -480,11 +768,24 @@ impl Texture {
             metal: mat_metal,
         };
         for layer in &self.layers {
-            let w = layer.weight(p, mask_n, curv);
+            let mut w = layer.weight(p, mask_n, curv);
             if w <= 0.0 {
                 continue;
             }
-            let (lc, lt, lb) = layer.tex.sample(p, n);
+            let (lc, lt, lb) = match &layer.projection {
+                Some(proj) => match proj.sample(p, mask_n) {
+                    Some((c, cover)) => {
+                        w *= cover as f64;
+                        // projected layers carry no relief or pattern roughness of their own
+                        (c, 0.5, n)
+                    }
+                    None => continue,
+                },
+                None => layer.tex.sample(p, n),
+            };
+            if w <= 0.0 {
+                continue;
+            }
             let wf = w as f32;
             let mix = |a: f32, b: f32| a + (b - a) * wf;
             s.color = [mix(s.color[0], lc[0]), mix(s.color[1], lc[1]), mix(s.color[2], lc[2])];

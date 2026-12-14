@@ -23,6 +23,7 @@ pub mod export_opts;
 pub mod features;
 pub mod fs_roots;
 pub mod hull;
+pub mod image_io;
 pub mod import;
 pub mod instancing;
 pub mod invariants;

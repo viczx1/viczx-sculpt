@@ -15,7 +15,7 @@ fn solid(color: [f32; 3]) -> Texture {
 }
 
 fn layer(tex: Texture, masks: Vec<Mask>) -> Layer {
-    Layer { tex, opacity: 1.0, roughness: None, metallic: None, masks, soft: 0.05, invert: false }
+    Layer { tex, opacity: 1.0, roughness: None, metallic: None, masks, soft: 0.05, invert: false, projection: None }
 }
 
 /// Mean per-vertex normal, from the faces around each vertex.

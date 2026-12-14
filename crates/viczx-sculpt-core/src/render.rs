@@ -731,6 +731,27 @@ impl Framebuffer {
                 b'R' => [0b110, 0b101, 0b110, 0b101, 0b101],
                 b'S' => [0b011, 0b100, 0b010, 0b001, 0b110],
                 b'T' => [0b111, 0b010, 0b010, 0b010, 0b010],
+                b'D' => [0b110, 0b101, 0b101, 0b101, 0b110],
+                b'J' => [0b001, 0b001, 0b001, 0b101, 0b010],
+                b'M' => [0b101, 0b111, 0b111, 0b101, 0b101],
+                b'U' => [0b101, 0b101, 0b101, 0b101, 0b111],
+                b'V' => [0b101, 0b101, 0b101, 0b101, 0b010],
+                b'W' => [0b101, 0b101, 0b111, 0b111, 0b101],
+                b'X' => [0b101, 0b101, 0b010, 0b101, 0b101],
+                b'Y' => [0b101, 0b101, 0b010, 0b010, 0b010],
+                b'Z' => [0b111, 0b001, 0b010, 0b100, 0b111],
+                b'0' => [0b111, 0b101, 0b101, 0b101, 0b111],
+                b'1' => [0b010, 0b110, 0b010, 0b010, 0b111],
+                b'2' => [0b110, 0b001, 0b010, 0b100, 0b111],
+                b'3' => [0b110, 0b001, 0b010, 0b001, 0b110],
+                b'4' => [0b101, 0b101, 0b111, 0b001, 0b001],
+                b'5' => [0b111, 0b100, 0b110, 0b001, 0b110],
+                b'6' => [0b011, 0b100, 0b110, 0b101, 0b010],
+                b'7' => [0b111, 0b001, 0b010, 0b010, 0b010],
+                b'8' => [0b010, 0b101, 0b010, 0b101, 0b010],
+                b'9' => [0b010, 0b101, 0b011, 0b001, 0b110],
+                b'-' => [0b000, 0b000, 0b111, 0b000, 0b000],
+                b'_' => [0b000, 0b000, 0b000, 0b000, 0b111],
                 _ => [0; 5],
             };
             for (row, &bits) in glyph.iter().enumerate() {
@@ -746,6 +767,100 @@ impl Framebuffer {
             }
             x += 8;
         }
+    }
+}
+
+/// Fill colours of the UV layout, one per part (cycled).
+const UV_PART_COLORS: [[u8; 3]; 6] = [
+    [190, 214, 245],
+    [200, 236, 200],
+    [248, 214, 186],
+    [226, 200, 240],
+    [250, 240, 180],
+    [186, 232, 230],
+];
+
+/// UV layout of every textured part as one PNG sheet. Each part gets a square tile, laid out
+/// exactly as its baked atlas (the same LSCM unwrap and the same UV-to-pixel mapping, v flipped):
+/// faces are filled in the part's colour, face outlines are drawn, and the part name is written
+/// at the centre of its largest chart. `None` when no part is textured.
+pub fn uv_layout_png(parts: &[(&str, &PolyMesh)]) -> Result<Option<Vec<u8>>, String> {
+    let mut baked = Vec::new();
+    for (name, mesh) in parts {
+        if let Some(raw) = crate::texture::bake_raw(mesh)? {
+            baked.push((name.to_string(), raw));
+        }
+    }
+    if baked.is_empty() {
+        return Ok(None);
+    }
+    let tile = baked.iter().map(|(_, r)| r.res).max().unwrap_or(256).clamp(64, 1024);
+    let cols = (baked.len() as f64).sqrt().ceil() as usize;
+    let rows = baked.len().div_ceil(cols);
+    let (w, h) = (cols * tile, rows * tile);
+    let mut fb = Framebuffer { w: 0, h: 0, rgb: Vec::new(), zbuf: Vec::new() };
+    fb.reset(w, h);
+    for (i, (name, raw)) in baked.iter().enumerate() {
+        let (ox, oy) = ((i % cols) * tile, (i / cols) * tile);
+        let to_px = |uv: [f32; 2]| -> [f64; 2] {
+            [ox as f64 + uv[0] as f64 * tile as f64, oy as f64 + (1.0 - uv[1] as f64) * tile as f64]
+        };
+        let fill = UV_PART_COLORS[i % UV_PART_COLORS.len()];
+        let m = &raw.mesh;
+        for (fi, f) in m.faces.iter().enumerate() {
+            if f.uvs.len() != f.verts.len() {
+                continue;
+            }
+            for tri in m.triangulate_face_corners(fi) {
+                fill_uv_tri(&mut fb, tri.map(|k| to_px(f.uvs[k])), fill);
+            }
+            let k = f.verts.len();
+            for j in 0..k {
+                draw_uv_line(&mut fb, to_px(f.uvs[j]), to_px(f.uvs[(j + 1) % k]), [60, 64, 72]);
+            }
+        }
+        // the 0..1 UV square of this tile
+        let (x0, y0) = (ox as f64, oy as f64);
+        let (x1, y1) = (x0 + tile as f64 - 1.0, y0 + tile as f64 - 1.0);
+        for [a, b] in [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]] {
+            draw_uv_line(&mut fb, a, b, [150, 150, 150]);
+        }
+        if let Some(chart) = crate::texture::uv_charts(m).first() {
+            let [x, y] = to_px(chart.centre);
+            let text = name.to_uppercase();
+            let width = text.len() as i32 * 8 - 2;
+            fb.draw_label(x.round() as i32 - width / 2, y.round() as i32 - 5, &text);
+        }
+    }
+    Ok(Some(encode_png_rgb(w as u32, h as u32, &fb.rgb)))
+}
+
+fn fill_uv_tri(fb: &mut Framebuffer, p: [[f64; 2]; 3], color: [u8; 3]) {
+    let det = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]);
+    if det.abs() < 1e-12 {
+        return;
+    }
+    let lo = |k: usize| p.iter().map(|v| v[k]).fold(f64::MAX, f64::min).floor().max(0.0) as i32;
+    let hi = |k: usize| p.iter().map(|v| v[k]).fold(f64::MIN, f64::max).ceil() as i32;
+    for y in lo(1)..=hi(1) {
+        for x in lo(0)..=hi(0) {
+            let (px, py) = (x as f64 + 0.5, y as f64 + 0.5);
+            let w1 = ((px - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (py - p[0][1])) / det;
+            let w2 = ((p[1][0] - p[0][0]) * (py - p[0][1]) - (px - p[0][0]) * (p[1][1] - p[0][1])) / det;
+            if w1 >= 0.0 && w2 >= 0.0 && 1.0 - w1 - w2 >= 0.0 {
+                fb.set_px(x, y, color[0], color[1], color[2]);
+            }
+        }
+    }
+}
+
+fn draw_uv_line(fb: &mut Framebuffer, a: [f64; 2], b: [f64; 2], color: [u8; 3]) {
+    let steps = (b[0] - a[0]).abs().max((b[1] - a[1]).abs()).ceil().max(1.0) as usize;
+    for s in 0..=steps {
+        let t = s as f64 / steps as f64;
+        let x = (a[0] + (b[0] - a[0]) * t).round() as i32;
+        let y = (a[1] + (b[1] - a[1]) * t).round() as i32;
+        fb.set_px(x, y, color[0], color[1], color[2]);
     }
 }
 

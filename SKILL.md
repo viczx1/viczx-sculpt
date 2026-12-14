@@ -165,6 +165,15 @@ Masks: `"up"`, `"down"`, `"side"`, `("dir",(x,y,z))`, `("height",lo,hi)`, `("sph
 
 Paint an existing model: `viczx-sculpt paint model.glb paint.sculta --out out.glb --render out.png --view iso`. The script lines use `model = model | paint(...) | layer(...)`. glTF nodes are named parts; a single-part file is `model`.
 
+### Photo projection
+`layer("image", image="photo.png", project=(dx,dy,dz), up=(0,0,1), center=, size=, soft=0.2, backfaces=false, mask=)` projects a PNG or JPEG onto the surface like a projector. `project` is the direction the projector points into the model (`(0,1,0)` projects from the -Y side, and the image appears upright and unmirrored when seen from there). `size` is the image width in model units (default: fits the part), and `soft` fades faces turned away from the projector. Blend projections from several sides with `dir` masks:
+```viczx-sculpt
+ball = sphere(0.9, segs=48, at=(2.8,0,0.9)) | paint("solid", colors=[(0.92,0.92,0.92)])
+  | layer("image", image="examples/assets/projection_grid.png", project=(-1,0,0), up=(0,0,1), size=1.8, mask=("dir",(1,0,0)))
+  | layer("image", image="examples/assets/projection_grid.png", project=(0,1,0), up=(0,0,1), size=1.8, mask=("dir",(0,-1,0)))
+```
+Paths resolve from the working directory (or use `--allow-import-dir`). `--uv-map out.png` writes the UV layout of every textured part (charts, outlines and part names), and `--bake-dir DIR` writes `<part>_basecolor.png`, `<part>_roughmetal.png` and `<part>_normal.png`. The projection is baked into the `.glb` like any layer. Full example: `examples/projection.sculta`.
+
 ### Rig and animate
 ```viczx-sculpt
 arm = cyl(0.12, 1.2, segs=24, z0=0)

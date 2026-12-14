@@ -57,6 +57,8 @@ fn print_help() {
            --camera FILE         Render one JSON camera frame (eye, target, up, width, height,\n\
                                  and ortho_height or fov_y_degrees)\n\
            --draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n\
+           --uv-map PNG          Write the UV layout of every textured part (charts, outlines, part names)\n\
+           --bake-dir DIR        Write each textured part's baked maps as DIR/<part>_basecolor|roughmetal|normal.png\n\
            --unit, -u UNIT       Model unit: m|cm|mm|um|in|ft (default: m)\n\
            --quick               With --no-strict: skip the slow overlap checks in the report\n\
            --strict/--no-strict  Enforce watertight manifold geometry (default: --strict)\n\
@@ -285,6 +287,8 @@ fn main() {
     let mut out_path: Option<PathBuf> = None;
     let mut render_path: Option<PathBuf> = None;
     let mut draw_path: Option<PathBuf> = None;
+    let mut uv_map_path: Option<PathBuf> = None;
+    let mut bake_dir: Option<PathBuf> = None;
     let mut render_size: usize = 512;
     let mut render_view: String = "quad".into();
     let mut camera_path = None;
@@ -345,6 +349,22 @@ fn main() {
                     process::exit(2);
                 }
                 draw_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--uv-map" => {
+                if i + 1 >= args.len() {
+                    eprintln!("ERR: --uv-map requires PNG path");
+                    process::exit(2);
+                }
+                uv_map_path = Some(PathBuf::from(&args[i + 1]));
+                i += 2;
+            }
+            "--bake-dir" => {
+                if i + 1 >= args.len() {
+                    eprintln!("ERR: --bake-dir requires a directory");
+                    process::exit(2);
+                }
+                bake_dir = Some(PathBuf::from(&args[i + 1]));
                 i += 2;
             }
             "--camera" if is_render_cmd => {
@@ -540,6 +560,9 @@ fn main() {
     if let Some(ref svg) = draw_path {
         require_extension(if is_draw_cmd { "--out" } else { "--draw" }, svg, "svg");
     }
+    if let Some(ref png) = uv_map_path {
+        require_extension("--uv-map", png, "png");
+    }
 
     let fail_io = |msg: String| -> ! {
         if as_json {
@@ -636,6 +659,11 @@ fn main() {
                     fail_output(format!("draw failed: {e}"));
                 }
             }
+            if uv_map_path.is_some() || bake_dir.is_some() {
+                if let Err(e) = write_texture_outputs(&scene, uv_map_path.as_deref(), bake_dir.as_deref()) {
+                    fail_output(e);
+                }
+            }
             let lint_report = if critique {
                 let mut opts = LintOptions::for_profile(lint_profile);
                 opts.include_raw_box = include_raw_box;
@@ -707,7 +735,7 @@ fn main() {
 fn paint_to_eval_args(rest: &[String]) -> Vec<String> {
     const VALUE_FLAGS: &[&str] = &[
         "--out", "-o", "--render", "--view", "--size", "--allow-import-dir", "--fs-root", "--unit", "-u", "--draw",
-        "--dialect", "-d", "--camera", "--turntable",
+        "--dialect", "-d", "--camera", "--turntable", "--uv-map", "--bake-dir",
     ];
     let mut positional: Vec<&String> = Vec::new();
     let mut flags: Vec<String> = Vec::new();
@@ -772,6 +800,35 @@ fn paint_to_eval_args(rest: &[String]) -> Vec<String> {
     let mut out = vec!["eval".to_string(), "--scene".to_string(), tmp.to_string_lossy().into_owned()];
     out.extend(flags);
     out
+}
+
+/// `--uv-map` and `--bake-dir`: the UV layout sheet and the baked PNG maps of every textured part
+/// of the scene (helper parts consumed by booleans are skipped).
+fn write_texture_outputs(scene: &Scene, uv_map: Option<&Path>, bake_dir: Option<&Path>) -> Result<(), String> {
+    let names: Vec<String> = scene.part_names().into_iter().filter(|n| !scene.is_consumed_operand(n)).collect();
+    let mut meshes: Vec<(&str, &viczx_sculpt_core::PolyMesh)> = Vec::new();
+    for name in &names {
+        let mesh = scene.get_part(name).map_err(|e| e.to_string())?;
+        meshes.push((name.as_str(), mesh.as_ref()));
+    }
+    if let Some(path) = uv_map {
+        match viczx_sculpt_core::render::uv_layout_png(&meshes)? {
+            Some(png) => std::fs::write(path, png).map_err(|e| format!("cannot write {}: {e}", path.display()))?,
+            None => eprintln!("NOTE: no part has a texture; --uv-map wrote nothing"),
+        }
+    }
+    if let Some(dir) = bake_dir {
+        std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
+        for (name, mesh) in &meshes {
+            let Some(baked) = viczx_sculpt_core::texture::bake(mesh)? else { continue };
+            let stem: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' }).collect();
+            for (suffix, png) in [("basecolor", &baked.base_color), ("roughmetal", &baked.rough_metal), ("normal", &baked.normal)] {
+                let file = dir.join(format!("{stem}_{suffix}.png"));
+                std::fs::write(&file, png).map_err(|e| format!("cannot write {}: {e}", file.display()))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 fn parse_limit_value(flag: &str, raw: &str) -> usize {
