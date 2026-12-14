@@ -652,7 +652,13 @@ pub(crate) fn write_named_glb_bytes(
         let mats: Vec<serde_json::Value> = mesh
             .materials
             .iter()
-            .map(|mat| build_gltf_material(mat, &mut used_extensions))
+            .map(|mat| {
+                let mut json = build_gltf_material(mat, &mut used_extensions);
+                if mesh.open_surface {
+                    json["doubleSided"] = serde_json::json!(true);
+                }
+                json
+            })
             .collect();
         format!(r#","materials":{}"#, serde_json::Value::Array(mats))
     } else {
@@ -880,12 +886,18 @@ pub fn write_scene_glb_bytes_with_options(
                 let mat = &mesh.materials[p.gid];
                 let textured = maps.filter(|_| mat.texture.is_some());
                 let mut key = gltf_material_dedup_key(mat);
+                if mesh.open_surface {
+                    key.push_str(":open");
+                }
                 if let Some(t) = textured {
                     key.push_str(&format!(":atlas{}", t[0]));
                 }
                 let mslot = *mat_dedup.entry(key).or_insert_with(|| {
                     let idx = gltf_materials.len();
                     let mut json = build_gltf_material(mat, &mut used_extensions);
+                    if mesh.open_surface {
+                        json["doubleSided"] = serde_json::json!(true);
+                    }
                     if let Some([base, rough_metal, normal]) = textured {
                         let pbr = &mut json["pbrMetallicRoughness"];
                         pbr["baseColorFactor"] = serde_json::json!([1.0, 1.0, 1.0, mat.color[3]]);

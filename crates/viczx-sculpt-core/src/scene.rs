@@ -1009,7 +1009,8 @@ impl Scene {
                 reason,
             });
         }
-        if !inv.watertight
+        let open = mesh.open_surface;
+        if (!open && !inv.watertight)
             || !inv.consistent_winding
             || inv.non_manifold_edges > 0
             || inv.non_manifold_verts > 0
@@ -1031,7 +1032,7 @@ impl Scene {
                 ),
             });
         }
-        if inv.has_negligible_volume() {
+        if !open && inv.has_negligible_volume() {
             return Err(SceneError::InvariantViolation {
                 part: name.to_string(),
                 reason: format!(
@@ -1632,7 +1633,9 @@ impl Scene {
                     "part '{name}' is empty: no geometry is left (for cut/intersect the tool contains the part, \
                      the operands do not overlap, or what remains is thinner than the boolean tolerance)"
                 ));
-            } else if !inv.watertight || !inv.consistent_winding || inv.non_manifold_edges > 0 || inv.nan_verts > 0 || inv.has_negligible_volume() {
+            } else if (!inv.open_surface && (!inv.watertight || !inv.consistent_winding || inv.non_manifold_edges > 0 || inv.nan_verts > 0 || inv.has_negligible_volume()))
+                || (inv.open_surface && !inv.is_valid_solid())
+            {
                 all_manifold = false;
                 part_has_issue = true;
                 warnings.push(format!(

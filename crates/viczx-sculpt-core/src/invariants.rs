@@ -72,6 +72,9 @@ pub struct MeshInvariants {
     pub bbox_max: [f64; 3],
     pub size: [f64; 3],
     pub tags: BTreeMap<String, usize>,
+    /// Mirrors [`PolyMesh::open_surface`]: an intentionally open sheet, judged without solid checks.
+    #[serde(default)]
+    pub open_surface: bool,
 }
 
 impl MeshInvariants {
@@ -422,6 +425,7 @@ impl MeshInvariants {
         };
 
         Some(Self {
+            open_surface: mesh.open_surface,
             verts,
             edges,
             faces,
@@ -467,6 +471,12 @@ impl MeshInvariants {
     }
 
     pub fn is_valid_solid(&self) -> bool {
+        if self.open_surface {
+            return self.consistent_winding
+                && self.non_manifold_edges == 0
+                && self.non_manifold_verts == 0
+                && self.nan_verts == 0;
+        }
         self.watertight
             && self.consistent_winding
             && self.non_manifold_edges == 0
@@ -476,7 +486,9 @@ impl MeshInvariants {
     }
 
     pub fn summary_line(&self, name: &str) -> String {
-        let wt = if self.watertight && self.consistent_winding {
+        let wt = if self.open_surface {
+            "open"
+        } else if self.watertight && self.consistent_winding {
             "ok"
         } else {
             "BAD"
@@ -741,6 +753,10 @@ pub fn lint_part_invariants(
                 inv.boundary_edges
             ),
         });
+        return;
+    }
+    if inv.open_surface {
+        // Intentionally open sheets have no volume, thickness or closure to judge.
         return;
     }
     let is_pure_text = inv.faces > 0 && inv.tags.get("text").copied() == Some(inv.faces);

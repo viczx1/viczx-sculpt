@@ -1001,10 +1001,10 @@ fn render_framebuffer(
                     [mat.color[0], mat.color[1], mat.color[2]],
                     [mat.emissive[0] * em_s, mat.emissive[1] * em_s, mat.emissive[2] * em_s],
                     eff_a,
-                    mat.double_sided,
+                    mat.double_sided || mesh.open_surface,
                 )
             } else {
-                ([0.66, 0.75, 0.86], [0.0, 0.0, 0.0], 1.0, false)
+                ([0.66, 0.75, 0.86], [0.0, 0.0, 0.0], 1.0, mesh.open_surface)
             };
         if !f.colors.is_empty() && f.colors.len() == f.verts.len() {
             let inv_n = 1.0 / (f.colors.len() as f32);

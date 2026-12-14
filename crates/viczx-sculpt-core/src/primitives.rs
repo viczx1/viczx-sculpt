@@ -1035,6 +1035,26 @@ pub fn make_loft_ext(
 /// When `wrap_u == false`, emits an open-edged curved cloth/panel/cape/canopy patch (genus 0)
 /// sealed cleanly along all four rims. When `wrap_u == true`, wraps seamlessly around the U
 /// columns to form a draped 3D mantle/poncho/skirt (genus 1) with arbitrary non-planar rims.
+/// Flat open grid of `nx` x `ny` cells spanning `sx` x `sy` in the XY plane at z=0, facing +Z.
+/// A single-sided open surface (see [`PolyMesh::open_surface`]).
+pub fn make_plane(sx: f64, sy: f64, nx: usize, ny: usize, op_id: u32) -> Result<PolyMesh, String> {
+    if !sx.is_finite() || !sy.is_finite() || sx <= 1e-9 || sy <= 1e-9 {
+        return Err(format!("plane requires positive finite sizes (sx={sx}, sy={sy})"));
+    }
+    if nx < 1 || ny < 1 {
+        return Err(format!("plane requires at least 1 cell per side (nx={nx}, ny={ny})"));
+    }
+    let grid: Vec<Vec<Vec3>> = (0..=ny)
+        .map(|j| {
+            let y = -0.5 * sy + sy * j as f64 / ny as f64;
+            (0..=nx)
+                .map(|i| Vec3::new(-0.5 * sx + sx * i as f64 / nx as f64, y, 0.0))
+                .collect()
+        })
+        .collect();
+    make_sheet(&grid, 0.0, false, op_id)
+}
+
 pub fn make_sheet(
     grid: &[Vec<Vec3>],
     thickness: f64,
@@ -1066,9 +1086,11 @@ pub fn make_sheet(
             }
         }
     }
-    if !thickness.is_finite() || thickness <= 1e-6 {
-        return Err(format!("sheet thickness must be finite and > 0 (got {thickness})"));
+    if !thickness.is_finite() || thickness < 0.0 || (thickness > 0.0 && thickness <= 1e-6) {
+        return Err(format!("sheet thickness must be finite and >= 0 (got {thickness})"));
     }
+    // thickness == 0 yields a single-sided open surface (not a solid).
+    let open = thickness == 0.0;
 
     let n_u = if wrap_u { cols } else { cols - 1 };
     let mut normals = vec![vec![Vec3::ZERO; cols]; rows];
@@ -1123,7 +1145,7 @@ pub fn make_sheet(
             };
             let p = grid[r][c];
             front[r][c] = m.add_vert(p + n * half_t);
-            back[r][c] = m.add_vert(p - n * half_t);
+            back[r][c] = if open { front[r][c] } else { m.add_vert(p - n * half_t) };
         }
     }
 
@@ -1135,6 +1157,9 @@ pub fn make_sheet(
                 op_id,
                 Some("front"),
             );
+            if open {
+                continue;
+            }
             m.add_face(
                 smallvec![back[r][c], back[r + 1][c], back[r + 1][cn], back[r][cn]],
                 op_id,
@@ -1143,6 +1168,11 @@ pub fn make_sheet(
         }
     }
 
+    if open {
+        // Single layer: no back face, no rim walls.
+        m.open_surface = true;
+        return Ok(m);
+    }
     let last_r = rows - 1;
     for c in 0..n_u {
         let cn = (c + 1) % cols;

@@ -494,6 +494,7 @@ fn max_call_positional(name: &str) -> Option<usize> {
         "allow" => 3,
         "undo" => 0,
         "box" => 3,
+        "plane" => 4,
         "cyl" | "cylinder" | "prism" => 4,
         "cone" | "frustum" => 4,
         "sphere" => 2,
@@ -572,7 +573,7 @@ fn check_positional_slots(n: usize, slots: &[&str], kw: &HashMap<String, Val>, c
 }
 
 const CALL_NAMES: &[&str] = &[
-    "box", "cyl", "cylinder", "prism", "cone", "frustum", "sphere", "torus", "revolve", "arc_tube", "tube", "extrude2d",
+    "box", "plane", "cyl", "cylinder", "prism", "cone", "frustum", "sphere", "torus", "revolve", "arc_tube", "tube", "extrude2d",
     "pipe", "hollow_cyl", "loft", "sheet", "thread", "helix", "sweep", "text3d", "text", "gear", "load", "import", "load_scene", "load_solid", "bezier", "nurbs",
     "bspline", "clearance", "section", "features", "facts", "checkpoint", "rollback", "undo", "units", "unit", "del", "remove", "allow", "group", "inst", "instance", "sqrt", "sin",
     "cos", "tan", "asin", "acos", "atan", "atan2", "abs", "deg", "rad", "floor", "ceil", "round", "min", "max", "clamp", "pow", "rand", "len",
@@ -668,6 +669,7 @@ fn allowed_call_kwargs(name: &str) -> Option<&'static [&'static str]> {
         "allow" => &[],
         "undo" => &[],
         "box" => &["sx", "x", "w", "width", "sy", "y", "d", "depth", "sz", "z", "h", "height", "rot", "rotate", "at", "center", "z0"],
+        "plane" => &["sx", "x", "w", "width", "sy", "y", "d", "depth", "nx", "ny", "rot", "rotate", "at", "center", "z0"],
         "cyl" | "cylinder" | "prism" => &["r", "radius", "h", "height", "len", "length", "segs", "segments", "sides", "axis", "rot", "rotate", "at", "center", "z0"],
         "cone" | "frustum" => &["r0", "r_bot", "r_bottom", "r1", "r_top", "h", "height", "segs", "segments", "axis", "rot", "rotate", "at", "center", "z0"],
         "sphere" => &["r", "radius", "segs", "segments", "rings", "rot", "rotate", "at", "center", "z0"],
@@ -2295,6 +2297,14 @@ impl<'a> Parser<'a> {
                 }
                 viczx_sculpt_core::primitives::make_box(sx, sy, sz, op_id)
             }
+            "plane" => {
+                let sx = get_num_any(0, &["sx", "x", "w", "width"], None)?;
+                let sy = get_num_any(1, &["sy", "y", "d", "depth"], Some(sx))?;
+                let nx = whole_count(get_num_any(2, &["nx"], Some(1.0))?, &ctx)?;
+                let ny = whole_count(get_num_any(3, &["ny"], Some(1.0))?, &ctx)?;
+                viczx_sculpt_core::primitives::make_plane(sx, sy, nx, ny, op_id)
+                    .map_err(|e| format!("{ctx}: {e}"))?
+            }
             "cyl" | "cylinder" | "prism" => {
                 let r = get_num_any(0, &["r", "radius"], None)?;
                 let h = get_num_any(1, &["h", "height", "len", "length"], None)?;
@@ -2773,6 +2783,9 @@ impl<'a> Parser<'a> {
             Val::List(items) => mesh_list(items.clone(), &ctx)?,
             v => vec![v.as_mesh(&ctx)?],
         };
+        if mesh.open_surface || others.iter().any(|m| m.open_surface) {
+            return Err(format!("{ctx}: open surfaces cannot be used in add/cut/intersect"));
+        }
         if kind == BoolOp::Intersect && others.len() > 1 {
             let first = others.remove(0);
             let (u, _) = viczx_sculpt_core::boolean::boolean_batch_owned_certified(

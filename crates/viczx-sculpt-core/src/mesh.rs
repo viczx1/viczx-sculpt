@@ -326,6 +326,10 @@ pub struct PolyMesh {
     pub pivot: Option<Pivot>,
     #[serde(default)]
     pub surfaces: Vec<AnalyticSurface>,
+    /// Intentionally open single-sided surface (e.g. `sheet(..., t=0)`, `plane(...)`): not a solid,
+    /// so watertightness and volume checks do not apply; it is exported and rendered double-sided.
+    #[serde(default)]
+    pub open_surface: bool,
     next_lineage: LineageId,
     /// Geometry fingerprint (see [`PolyMesh::geometry_fingerprint`]) of the state in which this
     /// mesh was last proven free of self-intersections. Any later edit of `verts` or of a face's
@@ -393,6 +397,7 @@ impl PolyMesh {
             weighted_normals: true,
             pivot: None,
             surfaces: Vec::new(),
+            open_surface: false,
             next_lineage: 1,
             si_cert: None,
             manifold_cert: None,
