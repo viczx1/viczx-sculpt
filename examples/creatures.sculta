@@ -1,0 +1,4 @@
+cat = creature("cat", coat="orange_tabby") | move(-1.0, 0, 0)
+kitten = creature("kitten", coat="tuxedo") | move(-0.4, 0, 0)
+dog = creature("dog", coat="golden") | move(0.3, 0, 0)
+puppy = creature("puppy", coat="dalmatian") | move(1.1, 0, 0)
