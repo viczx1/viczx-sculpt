@@ -32,6 +32,7 @@ pub mod ops;
 pub mod primitives;
 pub mod ps2;
 pub mod remesh;
+pub mod rig;
 pub mod render;
 pub mod scene;
 pub mod selector;

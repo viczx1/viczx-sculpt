@@ -350,6 +350,9 @@ pub struct PolyMesh {
     /// so watertightness and volume checks do not apply; it is exported and rendered double-sided.
     #[serde(default)]
     pub open_surface: bool,
+    /// Optional rig (bones, skin weights, animations); `None` for static meshes.
+    #[serde(default)]
+    pub skeleton: Option<Box<crate::rig::Skeleton>>,
     next_lineage: LineageId,
     /// Geometry fingerprint (see [`PolyMesh::geometry_fingerprint`]) of the state in which this
     /// mesh was last proven free of self-intersections. Any later edit of `verts` or of a face's
@@ -418,6 +421,7 @@ impl PolyMesh {
             pivot: None,
             surfaces: Vec::new(),
             open_surface: false,
+            skeleton: None,
             next_lineage: 1,
             si_cert: None,
             manifold_cert: None,
