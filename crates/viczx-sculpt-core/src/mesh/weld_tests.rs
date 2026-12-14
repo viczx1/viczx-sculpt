@@ -361,6 +361,8 @@ fn cleanup_keeps_actual_corner_attributes_and_mesh_metadata() {
                 ior: 1.4,
                 double_sided: true,
                 texture: None,
+                image: None,
+                image_mime: None,
             },
         ];
         mesh.smooth_angle_deg = Some(17.5);

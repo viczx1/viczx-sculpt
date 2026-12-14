@@ -492,6 +492,8 @@ fn max_call_positional(name: &str) -> Option<usize> {
         "features" | "facts" => 1,
         "checkpoint" | "rollback" | "del" | "remove" | "units" | "unit" => 1,
         "allow" => 3,
+        "camera" => 0,
+        "light" => 1,
         "undo" => 0,
         "box" => 3,
         "cyl" | "cylinder" | "prism" => 4,
@@ -574,7 +576,7 @@ fn check_positional_slots(n: usize, slots: &[&str], kw: &HashMap<String, Val>, c
 const CALL_NAMES: &[&str] = &[
     "box", "cyl", "cylinder", "prism", "cone", "frustum", "sphere", "torus", "revolve", "arc_tube", "tube", "extrude2d",
     "pipe", "hollow_cyl", "loft", "sheet", "thread", "helix", "sweep", "text3d", "text", "gear", "load", "import", "load_scene", "load_solid", "bezier", "nurbs",
-    "bspline", "clearance", "section", "features", "facts", "checkpoint", "rollback", "undo", "units", "unit", "del", "remove", "allow", "group", "inst", "instance", "sqrt", "sin",
+    "bspline", "clearance", "section", "features", "facts", "checkpoint", "rollback", "undo", "units", "unit", "del", "remove", "allow", "camera", "light", "group", "inst", "instance", "sqrt", "sin",
     "cos", "tan", "asin", "acos", "atan", "atan2", "abs", "deg", "rad", "floor", "ceil", "round", "min", "max", "clamp", "pow", "rand", "len",
 ];
 
@@ -666,6 +668,8 @@ fn allowed_call_kwargs(name: &str) -> Option<&'static [&'static str]> {
         "inst" | "instance" => &["part", "mesh", "proto", "at", "pos", "rot", "rotate", "scale", "group", "parent", "name"],
         "units" | "unit" => &["name", "unit"],
         "allow" => &[],
+        "camera" => &["at", "look", "fov"],
+        "light" => &["at", "look", "color", "intensity", "angle"],
         "undo" => &[],
         "box" => &["sx", "x", "w", "width", "sy", "y", "d", "depth", "sz", "z", "h", "height", "rot", "rotate", "at", "center", "z0"],
         "cyl" | "cylinder" | "prism" => &["r", "radius", "h", "height", "len", "length", "segs", "segments", "sides", "axis", "rot", "rotate", "at", "center", "z0"],
@@ -720,6 +724,7 @@ fn allowed_pipe_kwargs(op_name: &str) -> Option<&'static [&'static str]> {
             "ior",
             "double_sided",
             "faces",
+            "image",
             "tag",
         ],
         "mirror" => &["axis", "union"],
@@ -2036,6 +2041,54 @@ impl<'a> Parser<'a> {
                 self.scene.allowances.push((kind.to_string(), a, b));
                 return Ok(Val::Bool(true));
             }
+            "camera" => {
+                let vec_kw = |key: &str, default: [f64; 3]| -> Result<[f64; 3], String> {
+                    match kw.get(key) {
+                        Some(v) => {
+                            let p = v.as_vec3(&ctx)?;
+                            Ok([p.x, p.y, p.z])
+                        }
+                        None => Ok(default),
+                    }
+                };
+                let at = vec_kw("at", [0.0, -10.0, 5.0])?;
+                let look = vec_kw("look", [0.0, 0.0, 0.0])?;
+                let fov = kw.get("fov").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(50.0);
+                if !(fov > 0.0 && fov < 180.0) {
+                    return Err(format!("{ctx}: fov must be in (0, 180) degrees"));
+                }
+                self.scene.camera = Some(viczx_sculpt_core::scene::SceneCamera { at, look, fov_deg: fov });
+                return Ok(Val::Bool(true));
+            }
+            "light" => {
+                let kind = pos.first().or_else(|| kw.get("kind")).ok_or(format!("{ctx}: missing kind (sun, point, spot)"))?.as_str(&ctx)?;
+                if !matches!(kind, "sun" | "point" | "spot") {
+                    return Err(format!("{ctx}: unknown light kind '{kind}' (use sun, point, spot)"));
+                }
+                let vec_kw = |key: &str, default: [f64; 3]| -> Result<[f64; 3], String> {
+                    match kw.get(key) {
+                        Some(v) => {
+                            let p = v.as_vec3(&ctx)?;
+                            Ok([p.x, p.y, p.z])
+                        }
+                        None => Ok(default),
+                    }
+                };
+                let at = vec_kw("at", [0.0, 0.0, 5.0])?;
+                let look = vec_kw("look", [0.0, 0.0, 0.0])?;
+                let color = vec_kw("color", [1.0, 1.0, 1.0])?;
+                let intensity = kw.get("intensity").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(1.0).max(0.0);
+                let angle_deg = kw.get("angle").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(45.0);
+                self.scene.lights.push(viczx_sculpt_core::scene::SceneLight {
+                    kind: kind.to_string(),
+                    at,
+                    look,
+                    color: color.map(|c| c.clamp(0.0, 1.0)),
+                    intensity,
+                    angle_deg,
+                });
+                return Ok(Val::Bool(true));
+            }
             "units" | "unit" => {
                 let name = pos.first().or_else(|| kw.get("unit")).or_else(|| kw.get("name")).ok_or(format!("{ctx}: missing unit name (m, cm, mm, um, in, ft)"))?.as_str(&ctx)?;
                 self.scene.unit = viczx_sculpt_core::Unit::parse(name).map_err(|e| format!("{ctx}: {e}"))?;
@@ -3075,7 +3128,19 @@ impl<'a> Parser<'a> {
                     .transpose()?
                     .unwrap_or(false);
                 let tag_filter = kw.get("faces").or_else(|| kw.get("tag")).map(|v| v.as_str(&ctx)).transpose()?;
+                // `image="file.png"` goes through the same filesystem checks as load().
+                let (image, image_mime) = match kw.get("image").map(|v| v.as_str(&ctx)).transpose()? {
+                    Some(path) => {
+                        let bytes = self.scene.load_asset_bytes(path).map_err(|e| format!("{ctx}: {e}"))?;
+                        let mime = viczx_sculpt_core::mesh::sniff_image_mime(&bytes)
+                            .ok_or_else(|| format!("{ctx}: image '{path}' must be PNG or JPEG"))?;
+                        (Some(Arc::new(bytes)), Some(mime.to_string()))
+                    }
+                    None => (None, None),
+                };
                 let mat = viczx_sculpt_core::Material {
+                    image,
+                    image_mime,
                     name: mname,
                     color: rgba,
                     metallic: metallic.clamp(0.0, 1.0),
@@ -3087,7 +3152,11 @@ impl<'a> Parser<'a> {
                     double_sided,
                     texture: None,
                 };
+                let needs_uv = mat.image.is_some() && mesh.faces.iter().all(|f| f.uvs.is_empty());
                 mesh.assign_material(mat, tag_filter);
+                if needs_uv {
+                    viczx_sculpt_core::uv::unwrap_lscm(&mut mesh, 45.0, 0.01).map_err(|e| format!("{ctx}: {e}"))?;
+                }
                 Ok(mesh)
             }
             "color" => {

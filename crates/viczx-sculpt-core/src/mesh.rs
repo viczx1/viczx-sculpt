@@ -141,6 +141,24 @@ pub struct Material {
     /// Procedural texture, evaluated in the preview and baked into maps on GLB export.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub texture: Option<Box<crate::texture::Texture>>,
+    /// Encoded base-colour image (PNG/JPEG) exported as `baseColorTexture` when the mesh has UVs.
+    /// Not serialized with the scene; filled by `mat(image=...)` or GLB import.
+    #[serde(skip)]
+    pub image: Option<std::sync::Arc<Vec<u8>>>,
+    /// MIME type of `image` (`image/png` or `image/jpeg`).
+    #[serde(skip)]
+    pub image_mime: Option<String>,
+}
+
+/// Sniff a PNG or JPEG MIME type from the leading magic bytes.
+pub fn sniff_image_mime(bytes: &[u8]) -> Option<&'static str> {
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        Some("image/png")
+    } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        Some("image/jpeg")
+    } else {
+        None
+    }
 }
 
 impl Default for Material {
@@ -156,6 +174,8 @@ impl Default for Material {
             ior: 1.5,
             double_sided: false,
             texture: None,
+            image: None,
+            image_mime: None,
         }
     }
 }
