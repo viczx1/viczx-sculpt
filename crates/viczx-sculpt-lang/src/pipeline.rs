@@ -307,6 +307,40 @@ const MAX_MACRO_DEPTH: usize = 16;
 const MAX_MACRO_CALLS: usize = 2048;
 
 /// Count-like arguments (segs, levels, n, degree) must be whole non-negative integers.
+/// Parses `rings` rows: (z, rx, ry), (z, rx, ry, n) or (z, rx, ry, n, cx, cy).
+fn parse_ring_rows(v: &Val, n_default: f64, ctx: &str) -> Result<Vec<viczx_sculpt_core::shaping::RingRow>, String> {
+    let Val::List(items) = v else {
+        return Err(format!("{ctx}: rows must be a list of (z, rx, ry[, n[, cx, cy]])"));
+    };
+    let mut out = Vec::with_capacity(items.len());
+    for it in items {
+        let Val::List(f) = it else {
+            return Err(format!("{ctx}: each row must be (z, rx, ry[, n[, cx, cy]])"));
+        };
+        if !(3..=6).contains(&f.len()) {
+            return Err(format!("{ctx}: each row must be (z, rx, ry), (z, rx, ry, n) or (z, rx, ry, n, cx, cy)"));
+        }
+        let g = |i: usize, def: f64| -> Result<f64, String> { f.get(i).map_or(Ok(def), |x| x.as_num(ctx)) };
+        out.push(viczx_sculpt_core::shaping::RingRow {
+            z: g(0, 0.0)?,
+            rx: g(1, 0.0)?,
+            ry: g(2, 0.0)?,
+            n: g(3, n_default)?,
+            cx: g(4, 0.0)?,
+            cy: g(5, 0.0)?,
+        });
+    }
+    Ok(out)
+}
+
+/// `x`, `y` or `z` for axis-style keywords.
+fn axis_char(s: &str, ctx: &str) -> Result<char, String> {
+    match s {
+        "x" | "y" | "z" => Ok(s.chars().next().unwrap_or('z')),
+        _ => Err(format!("{ctx}: axis must be x, y or z (got '{s}')")),
+    }
+}
+
 fn whole_count(v: f64, ctx: &str) -> Result<usize, String> {
     if v.is_finite() && v >= 0.0 && v.fract() == 0.0 && v <= 1.0e9 {
         Ok(v as usize)
@@ -503,6 +537,8 @@ fn max_call_positional(name: &str) -> Option<usize> {
         "sphere" => 2,
         "torus" => 3,
         "revolve" => 2,
+        "rings" => 1,
+        "smooth_profile" => 2,
         "arc_tube" => 7,
         "tube" => 3,
         "extrude2d" => 3,
@@ -559,6 +595,8 @@ fn max_pipe_positional(op_name: &str) -> Option<usize> {
         "pattern_linear" | "array" | "pattern_radial" | "radial" => 3,
         "decimate" | "lod" | "remesh" | "group" => 1,
         "budget" | "uv_box" | "paint" | "layer" | "anim" => 1,
+        "wrap" => 1,
+        "ribs" => 2,
         "rig" | "pose" => 1,
         "displace" | "rock" | "stairs" => 4,
         "terrain" => 7,
@@ -598,7 +636,7 @@ fn check_positional_slots(n: usize, slots: &[&str], kw: &HashMap<String, Val>, c
 }
 
 const CALL_NAMES: &[&str] = &[
-    "box", "plane", "cyl", "cylinder", "prism", "cone", "frustum", "sphere", "torus", "revolve", "arc_tube", "tube", "extrude2d",
+    "box", "plane", "cyl", "cylinder", "prism", "cone", "frustum", "sphere", "torus", "revolve", "rings", "smooth_profile", "arc_tube", "tube", "extrude2d",
     "pipe", "hollow_cyl", "loft", "sheet", "thread", "helix", "sweep", "text3d", "text", "gear", "load", "import", "load_scene", "load_solid", "bezier", "nurbs",
     "bspline", "clearance", "section", "features", "facts", "checkpoint", "rollback", "undo", "units", "unit", "del", "remove", "allow", "camera", "light", "group", "inst", "instance", "sqrt", "sin",
     "cos", "tan", "asin", "acos", "atan", "atan2", "abs", "deg", "rad", "floor", "ceil", "round", "min", "max", "clamp", "pow", "rand", "len", "offset2d",
@@ -609,7 +647,7 @@ const PIPE_OP_NAMES: &[&str] = &[
     "subdiv", "move", "translate", "rot", "rotate", "scale", "align_z0", "align", "on", "place_on", "stick", "mat", "material",
     "color", "mirror", "pattern_linear", "array", "pattern_radial", "radial", "decimate", "lod", "smooth", "flat",
     "solidify", "deform", "unwrap", "uv", "vcolor", "bake_color", "remesh", "bisect", "pivot", "group", "paint", "layer", "blend", "hull",
-    "rig", "anim", "pose",
+    "rig", "anim", "pose", "wrap", "ribs",
 ];
 
 /// " — did you mean 'x'?" for the closest known name, plus the full list of accepted names.
@@ -704,6 +742,8 @@ fn allowed_call_kwargs(name: &str) -> Option<&'static [&'static str]> {
         "sphere" => &["r", "radius", "segs", "segments", "rings", "rot", "rotate", "at", "center", "z0"],
         "torus" => &["R", "major", "r", "minor", "segs", "segments", "rings", "rot", "rotate", "at", "center", "z0"],
         "revolve" => &["profile", "points", "pts", "segs", "segments", "rot", "rotate", "at", "center", "z0"],
+        "rings" => &["rows", "n", "segs", "segments", "smooth", "cap", "round_caps", "x", "y"],
+        "smooth_profile" => &["points", "pts", "segs", "segments", "closed"],
         "arc_tube" => &["center", "at", "rx", "r_x", "rz", "r_z", "start", "start_deg", "a0", "end", "end_deg", "a1", "r", "tube_r", "radius", "segs", "segments", "arc_segs", "rot", "rotate", "z0"],
         "tube" => &["points", "pts", "r", "radius", "segs", "segments", "closed", "rot", "rotate", "at", "center", "z0"],
         "extrude2d" => &["points", "pts", "z0", "z1", "holes", "rot", "rotate", "at", "center"],
@@ -766,7 +806,9 @@ fn allowed_pipe_kwargs(op_name: &str) -> Option<&'static [&'static str]> {
         "paint" => &["preset", "pattern", "colors", "scale", "stretch", "warp", "grain", "bump", "seed", "res", "roughness", "metallic", "rough_var", "faces", "tag", "expr"],
         "layer" => &["preset", "pattern", "colors", "mask", "opacity", "soft", "invert", "scale", "stretch", "warp", "grain", "bump", "seed", "roughness", "metallic", "rough_var", "expr", "image", "project", "center", "size", "up", "backfaces"],
         "blend" => &["k", "res", "cut", "tris"],
-        "displace" => &["amp", "scale", "seed", "octaves"],
+        "displace" => &["amp", "scale", "seed", "octaves", "expr", "subdiv", "max_edge"],
+        "wrap" => &["radius", "r", "axis"],
+        "ribs" => &["n", "depth", "z0", "z1", "axis", "width"],
         "rock" => &["r", "radius", "segs", "seed", "rough", "rot", "rotate", "at", "center", "z0"],
         "terrain" => &["sx", "sy", "height", "nx", "ny", "seed", "base", "rot", "rotate", "at", "center", "z0"],
         "limb" => &["points", "pts", "k", "res", "tris", "rot", "rotate", "at", "center", "z0"],
@@ -2077,6 +2119,14 @@ impl<'a> Parser<'a> {
                     _ => Err(format!("{ctx}: len() needs a list or string")),
                 }
             }
+            "smooth_profile" => {
+                let pts = kw.get("points").or_else(|| kw.get("pts")).or_else(|| pos.first())
+                    .ok_or(format!("{ctx}: smooth_profile needs a point list"))?.as_vec2_list(&ctx)?;
+                let segs = whole_count(get_num_any(1, &["segs", "segments"], Some(8.0))?, &ctx)?;
+                let closed = kw.get("closed").map(|v| v.as_bool(&ctx)).transpose()?.unwrap_or(false);
+                let out = viczx_sculpt_core::curves::smooth_profile(&pts, segs, closed).map_err(|e| format!("{ctx}: {e}"))?;
+                return Ok(Val::List(out.into_iter().map(|(x, y)| Val::List(vec![Val::Num(x), Val::Num(y)])).collect()));
+            }
             "offset2d" => {
                 let pts = kw.get("points").or_else(|| kw.get("pts")).or_else(|| pos.first())
                     .ok_or(format!("{ctx}: offset2d needs a point list"))?.as_vec2_list(&ctx)?;
@@ -2495,7 +2545,7 @@ impl<'a> Parser<'a> {
             | "mat" | "material" | "color"
             | "decimate" | "lod" | "smooth" | "flat" | "solidify" | "deform"
             | "unwrap" | "uv" | "vcolor" | "bake_color" | "remesh" | "bisect" | "pivot"
-            | "displace" | "budget" | "uv_box" | "paint" | "layer" | "hull" => {
+            | "displace" | "budget" | "uv_box" | "paint" | "layer" | "hull" | "wrap" | "ribs" => {
                 if pos.is_empty() {
                     return Err(format!("{ctx}: requires target mesh as first argument (or use `mesh | {name}(...)`)"));
                 }
@@ -2661,6 +2711,25 @@ impl<'a> Parser<'a> {
                 let segs = whole_count(get_num_any(1, &["segs", "segments"], Some(32.0))?, &ctx)?;
                 warn_if_clamped(self.scene, "revolve", "segs", segs, 3, 128);
                 viczx_sculpt_core::primitives::make_revolve(&prof, segs, op_id).map_err(|e| format!("{ctx}: {e}"))?
+            }
+            "rings" => {
+                let rows_val = kw.get("rows").or_else(|| pos.first()).ok_or(format!("{ctx}: rings needs rows [(z, rx, ry), ...]"))?;
+                let n_default = kw.get("n").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(2.0);
+                let rows = parse_ring_rows(rows_val, n_default, &ctx)?;
+                let segs = whole_count(kw.get("segs").or_else(|| kw.get("segments")).map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(48.0), &ctx)?;
+                let smooth = whole_count(kw.get("smooth").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(0.0), &ctx)?;
+                let flag = |key: &str, def: bool| -> Result<bool, String> {
+                    kw.get(key).map(|v| v.as_bool(&ctx)).transpose().map(|o| o.unwrap_or(def))
+                };
+                let opts = viczx_sculpt_core::shaping::RingsOpts {
+                    segs,
+                    cap: flag("cap", true)?,
+                    round_caps: flag("round_caps", false)?,
+                    smooth,
+                    ox: kw.get("x").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(0.0),
+                    oy: kw.get("y").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(0.0),
+                };
+                viczx_sculpt_core::shaping::make_rings(&rows, &opts, op_id).map_err(|e| format!("{ctx}: {e}"))?
             }
             "arc_tube" => {
                 let center = if let Some(v) = kw.get("center").or_else(|| kw.get("at")).or_else(|| pos.first()) {
@@ -3466,6 +3535,19 @@ impl<'a> Parser<'a> {
                 let target_faces = kw.get("faces").or_else(|| kw.get("target_faces")).map(|v| v.as_num(&ctx)).transpose()?.map(|x| x.max(4.0) as usize);
                 viczx_sculpt_core::ops::decimate_mesh(&mesh, ratio, target_faces, op_id).map_err(|e| format!("{ctx}: {e}"))
             }
+            "displace" if kw.contains_key("expr") => {
+                let src = kw["expr"].as_str(&ctx)?;
+                let subdiv = kw.get("subdiv").map(|v| v.as_num(&ctx)).transpose()?;
+                let max_edge = kw.get("max_edge").map(|v| v.as_num(&ctx)).transpose()?;
+                let subdiv = match (subdiv, max_edge) {
+                    (Some(sd), _) => whole_count(sd, &ctx)?,
+                    (None, None) => 2,
+                    (None, Some(_)) => 0,
+                };
+                let seed = kw.get("seed").map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(0.0);
+                viczx_sculpt_core::shaping::displace_expr(&mesh, src, subdiv, max_edge, seed.abs() as u64)
+                    .map_err(|e| format!("{ctx}: {e}"))
+            }
             "displace" => {
                 let amp = kw.get("amp").or_else(|| pos.first()).ok_or(format!("{ctx}: missing amp"))?.as_num(&ctx)?;
                 let scale = kw.get("scale").or_else(|| pos.get(1)).map(|v| v.as_num(&ctx)).transpose()?.unwrap_or(1.0);
@@ -3524,6 +3606,27 @@ impl<'a> Parser<'a> {
                 }
                 viczx_sculpt_core::rig::add_animation(&mut mesh, &name, fps, keys).map_err(|e| format!("{ctx}: {e}"))?;
                 Ok(mesh)
+            }
+            "wrap" => {
+                let r = kw.get("radius").or_else(|| kw.get("r")).or_else(|| pos.first())
+                    .ok_or(format!("{ctx}: wrap needs a radius"))?.as_num(&ctx)?;
+                let axis = kw.get("axis").map(|v| v.as_str(&ctx)).transpose()?.unwrap_or("z");
+                viczx_sculpt_core::shaping::wrap(&mesh, r, axis_char(axis, &ctx)?).map_err(|e| format!("{ctx}: {e}"))
+            }
+            "ribs" => {
+                let n = kw.get("n").or_else(|| pos.first()).ok_or(format!("{ctx}: ribs needs a count, e.g. ribs(24, 0.002)"))?.as_num(&ctx)?;
+                let depth = kw.get("depth").or_else(|| pos.get(1)).ok_or(format!("{ctx}: ribs needs a depth"))?.as_num(&ctx)?;
+                let opt = |k: &str| -> Result<Option<f64>, String> { kw.get(k).map(|v| v.as_num(&ctx)).transpose() };
+                let axis = kw.get("axis").map(|v| v.as_str(&ctx)).transpose()?.unwrap_or("z");
+                let opts = viczx_sculpt_core::shaping::RibOpts {
+                    n: whole_count(n, &ctx)?,
+                    depth,
+                    z0: opt("z0")?,
+                    z1: opt("z1")?,
+                    axis: axis_char(axis, &ctx)?,
+                    width: opt("width")?.unwrap_or(0.5),
+                };
+                viczx_sculpt_core::shaping::ribs(&mesh, &opts).map_err(|e| format!("{ctx}: {e}"))
             }
             "budget" => {
                 let tris = kw.get("tris").or_else(|| kw.get("triangles")).or_else(|| pos.first())

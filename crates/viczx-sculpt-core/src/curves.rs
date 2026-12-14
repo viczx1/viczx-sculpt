@@ -682,3 +682,67 @@ pub fn offset_polygon_2d(pts: &[(f64, f64)], d: f64) -> Result<Vec<(f64, f64)>, 
     }
     Ok(out)
 }
+
+/// Centripetal Catmull-Rom point on the span `p1..p2` at parameter `t` in `[t1, t2]`.
+fn centripetal_point(p: [(f64, f64); 4], t: [f64; 4], t_at: f64) -> (f64, f64) {
+    let lerp = |a: (f64, f64), b: (f64, f64), wa: f64, wb: f64| (a.0 * wa + b.0 * wb, a.1 * wa + b.1 * wb);
+    let w = |num: f64, den: f64| num / den;
+    let [p0, p1, p2, p3] = p;
+    let [t0, t1, t2, t3] = t;
+    let a1 = lerp(p0, p1, w(t1 - t_at, t1 - t0), w(t_at - t0, t1 - t0));
+    let a2 = lerp(p1, p2, w(t2 - t_at, t2 - t1), w(t_at - t1, t2 - t1));
+    let a3 = lerp(p2, p3, w(t3 - t_at, t3 - t2), w(t_at - t2, t3 - t2));
+    let b1 = lerp(a1, a2, w(t2 - t_at, t2 - t0), w(t_at - t0, t2 - t0));
+    let b2 = lerp(a2, a3, w(t3 - t_at, t3 - t1), w(t_at - t1, t3 - t1));
+    lerp(b1, b2, w(t2 - t_at, t2 - t1), w(t_at - t1, t2 - t1))
+}
+
+/// Smooth 2D profile through `points` (centripetal Catmull-Rom, `segs` samples per span).
+/// Open curves keep the first and last input points exactly; `closed` wraps around and
+/// returns `n * segs` samples with no duplicated start point. Use the result as the
+/// profile of `revolve`, `extrude2d` or as a `loft` section.
+pub fn smooth_profile(points: &[(f64, f64)], segs: usize, closed: bool) -> Result<Vec<(f64, f64)>, String> {
+    let min_pts = if closed { 3 } else { 2 };
+    if points.len() < min_pts {
+        return Err(format!("smooth_profile needs at least {min_pts} points"));
+    }
+    if points.iter().any(|p| !p.0.is_finite() || !p.1.is_finite()) {
+        return Err("smooth_profile points must be finite".into());
+    }
+    let segs = segs.clamp(1, 128);
+    let n = points.len();
+    let spans = if closed { n } else { n - 1 };
+    let at = |i: isize| -> (f64, f64) {
+        if closed {
+            points[i.rem_euclid(n as isize) as usize]
+        } else if i < 0 {
+            // reflect the first span so the tangent at the open end is continuous
+            let (a, b) = (points[0], points[1]);
+            (2.0 * a.0 - b.0, 2.0 * a.1 - b.1)
+        } else if i as usize >= n {
+            let (a, b) = (points[n - 1], points[n - 2]);
+            (2.0 * a.0 - b.0, 2.0 * a.1 - b.1)
+        } else {
+            points[i as usize]
+        }
+    };
+    let knot = |a: (f64, f64), b: (f64, f64)| ((a.0 - b.0).hypot(a.1 - b.1)).max(1e-12).sqrt().max(1e-6);
+    let mut out = Vec::with_capacity(spans * segs + 1);
+    for s in 0..spans {
+        let i = s as isize;
+        let p = [at(i - 1), at(i), at(i + 1), at(i + 2)];
+        let t0 = 0.0;
+        let t1 = t0 + knot(p[0], p[1]);
+        let t2 = t1 + knot(p[1], p[2]);
+        let t3 = t2 + knot(p[2], p[3]);
+        let ts = [t0, t1, t2, t3];
+        for k in 0..segs {
+            let tt = t1 + (t2 - t1) * (k as f64) / (segs as f64);
+            out.push(if k == 0 { p[1] } else { centripetal_point(p, ts, tt) });
+        }
+    }
+    if !closed {
+        out.push(points[n - 1]);
+    }
+    Ok(out)
+}

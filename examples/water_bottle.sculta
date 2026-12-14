@@ -1,0 +1,6 @@
+# Tupperware-style reusable water bottle, Z up, metres (about 0.28 m including cap and loop).
+units("m")
+body_rows = [(0.000, 0.034, 0.034, 2.6), (0.012, 0.041, 0.041, 2.6), (0.040, 0.043, 0.043, 2.6), (0.105, 0.040, 0.040, 2.6), (0.135, 0.040, 0.040, 2.6), (0.170, 0.043, 0.043, 2.6), (0.200, 0.036, 0.036, 2.4), (0.222, 0.024, 0.024, 2.2), (0.238, 0.0185, 0.0185, 2.0), (0.248, 0.0185, 0.0185, 2.0)]
+body = rings(body_rows, segs=72, smooth=3) | ribs(24, 0.0015, z0=0.095, z1=0.15) | mat("tritan", color=(0.2, 0.6, 0.9, 0.55), transmission=0.6, roughness=0.35)
+cap = rings([(0.248, 0.0215, 0.0215, 2.0), (0.284, 0.0215, 0.0215, 2.0)], segs=144) | ribs(48, 0.0008, z0=0.248, z1=0.284) | mat("cap", color=(0.1, 0.35, 0.7), roughness=0.5)
+handle = tube([(0, 0.019*cos(pi*i/16), 0.268 + 0.03*sin(pi*i/16)) for i in range(17)], r=0.0035, segs=12) | mat("cap", color=(0.1, 0.35, 0.7), roughness=0.5)

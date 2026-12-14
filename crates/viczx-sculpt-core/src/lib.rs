@@ -37,6 +37,7 @@ pub mod rig;
 pub mod render;
 pub mod scene;
 pub mod selector;
+pub mod shaping;
 pub(crate) mod simd;
 pub mod spatial;
 pub mod step_brep;
