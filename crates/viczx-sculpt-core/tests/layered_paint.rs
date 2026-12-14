@@ -7,7 +7,7 @@ use viczx_sculpt_core::texture::{self, Layer, Mask, Pattern, Texture};
 use viczx_sculpt_core::{Material, PolyMesh};
 
 fn solid(color: [f32; 3]) -> Texture {
-    let (mut t, _, _) = texture::preset("noise").unwrap();
+    let (mut t, _, _) = texture::preset("noise").expect("noise preset exists");
     t.pattern = Pattern::Solid;
     t.colors = vec![color];
     t.res = 128;
@@ -24,7 +24,7 @@ fn vertex_normals(m: &PolyMesh) -> Vec<Vec3> {
     for (fi, f) in m.faces.iter().enumerate() {
         let n = m.face_normal(fi);
         for &v in &f.verts {
-            acc[v] = acc[v] + n;
+            acc[v] += n;
         }
     }
     acc.into_iter().map(|n| if n.len_sq() > 0.0 { n.normalized() } else { Vec3::new(0.0, 0.0, 1.0) }).collect()
