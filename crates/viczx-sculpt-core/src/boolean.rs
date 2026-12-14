@@ -4959,8 +4959,22 @@ fn mirrored_retry(
     op_id: u32,
     arrangement: bool,
 ) -> Option<PolyMesh> {
+    // only for ordinary geometry: extreme or degenerate operands are left to the normal error path
+    let sane = |m: &PolyMesh| {
+        let bb = m.aabb();
+        let ext = bb.size();
+        let big = ext.x.max(ext.y).max(ext.z);
+        bb.is_valid()
+            && [bb.min.x, bb.min.y, bb.min.z, bb.max.x, bb.max.y, bb.max.z].iter().all(|v| v.is_finite() && v.abs() < 1e7)
+            && big > 1e-7
+            && m.faces.len() <= 200_000
+    };
+    if !sane(a) || !sane(b) {
+        return None;
+    }
     let c = a.aabb().center();
-    for flip in [Vec3::new(-1.0, 1.0, 1.0), Vec3::new(1.0, -1.0, 1.0), Vec3::new(1.0, 1.0, -1.0)] {
+    // one reflection: it resolves the seams seen in practice, and each try costs a full boolean
+    for flip in [Vec3::new(-1.0, 1.0, 1.0)] {
         // reflect about the part's own centre so coordinates keep their magnitude
         let reflect = |m: &PolyMesh| {
             let mut out = m.clone();

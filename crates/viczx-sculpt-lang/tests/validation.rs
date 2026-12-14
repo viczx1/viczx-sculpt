@@ -116,8 +116,6 @@ fn pipe_valid_deform_argument_forms_still_shape_the_part() {
 #[test]
 fn pipe_rejects_a_second_expression_on_the_same_line() {
     for (src, tok) in [
-        ("x = 5 [2]", "'['"),
-        ("def p(a) = (a, 0, 1)\nz = p(30)[2]", "'['"),
         ("a = box(1,1,1) box(2,2,2)", "identifier 'box'"),
         ("box(1,1,1) sphere(1)", "identifier 'sphere'"),
     ] {
@@ -125,8 +123,13 @@ fn pipe_rejects_a_second_expression_on_the_same_line() {
         assert!(e.contains("unexpected") && e.contains(tok) && e.contains("end of statement"), "{src:?} -> {e}");
         assert!(e.lines().count() == 1, "one-line message expected: {e}");
     }
-    let e = pipe_err("a = box(1,1,1)\nz = (1, 2, 3)[2]");
-    assert!(e.starts_with("line 2:"), "{e}");
+    // `[i]` right after a value indexes it (viczx-sculpt); anything but a list is a clear error
+    let e = pipe_err("a = box(1,1,1)\nz = 5 [2]");
+    assert!(e.starts_with("line 2:") && e.contains("only lists and tuples can be indexed"), "{e}");
+    let mut s = Scene::new();
+    eval_script(&mut s, Dialect::Pipe, "def p(a) = (a, 0, 1)\nz = p(30)[2]\nw = (1, 2, 3)[-1]\nb = box(1, at=(z, w, 0))").unwrap();
+    let got = viczx_sculpt_core::MeshInvariants::compute(s.get_part("b").unwrap()).bbox_min;
+    assert!((got[0] - 0.5).abs() < 1e-9 && (got[1] - 2.5).abs() < 1e-9, "{got:?}");
 
     // A newline or ';' still separates statements, and a rejected line rolls back.
     let mut s = Scene::new();

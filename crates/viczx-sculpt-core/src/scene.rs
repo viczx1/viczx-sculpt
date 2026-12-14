@@ -2121,10 +2121,11 @@ fn allowance_covers(kind: &str, a: &str, b: Option<&str>, f: &crate::invariants:
     }
 }
 
-/// True when every shell of `mesh` has the same face count and volume (copies of one piece).
+/// True when `mesh` has three or more shells, all with the same face count and volume (copies of one piece).
 fn shells_are_copies(mesh: &PolyMesh) -> bool {
     let groups = crate::boolean::connected_face_groups(mesh);
-    if groups.len() < 2 {
+    // two pieces may well be an accident; three or more identical ones are a deliberate array
+    if groups.len() < 3 {
         return false;
     }
     let stats: Vec<(usize, f64)> = groups

@@ -178,8 +178,8 @@ fn contacts_cover_transformed_instances_and_large_assemblies() {
     let rep_y = disjoint_y.lint(LintOptions::default());
     assert!(rep_y.clean && rep_y.findings.is_empty(), "{:?}", rep_y.findings);
 
-    // Pathological overlapping cluster (>4096 overlapping AABB pairs) cleanly triggers CONTACT_CHECK_INCOMPLETE
-    let dense = eval_clean_scene("_p=box(1,1,1)\ninst(_p,at=[(0,0.01*i,0) for i in range(95)])");
+    // Pathological overlapping cluster (>32768 overlapping AABB pairs) cleanly triggers CONTACT_CHECK_INCOMPLETE
+    let dense = eval_clean_scene("_p=box(1,1,1)\ninst(_p,at=[(0,0.001*i,0) for i in range(260)])");
     let report = dense.lint(LintOptions::default());
     assert!(!report.clean);
     assert!(report.findings.iter().any(|f| f.code == "CONTACT_CHECK_INCOMPLETE"));

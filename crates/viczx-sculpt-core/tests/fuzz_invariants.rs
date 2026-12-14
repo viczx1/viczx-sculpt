@@ -603,6 +603,8 @@ fn test_seeded_extreme_argument_chains_end_valid_or_in_a_clean_error() {
             }
         }
     }
+    // restore the normal panic hook first: replacing it while an assertion unwinds aborts the process
+    drop(_hook_guard);
     println!("chains={chains} slowest={:.2}s (seed {})", slowest.0, slowest.1);
     for f in &failures {
         eprintln!("FUZZ FAILURE: {f}");
