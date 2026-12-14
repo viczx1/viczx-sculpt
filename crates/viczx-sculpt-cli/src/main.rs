@@ -91,6 +91,9 @@ fn main() {
         return;
     }
 
+    // `paint` is `eval --scene` with the model loaded first, so export, render and fs rules are shared.
+    let args: Vec<String> = if args[0] == "paint" { paint_to_eval_args(&args[1..]) } else { args };
+
     match args[0].as_str() {
         "version" | "--version" | "-V" => {
             write_stdout_line(&format!("viczx-sculpt {VERSION}"));
@@ -697,6 +700,80 @@ fn main() {
 }
 
 /// Parse a positive integer limit flag/env value or exit with a usage error.
+/// `paint <model.glb|obj|stl> <script> [--out f] [--render f.png] [--view v] [--size n] [...]`
+/// becomes `eval --scene <tmp script> ...`, where the temporary script first loads the model
+/// (glTF node names become part names; a single-part glTF is also `model`) and then runs the
+/// user's lines, which are normally `model = model | paint(...) | layer(...)`.
+fn paint_to_eval_args(rest: &[String]) -> Vec<String> {
+    const VALUE_FLAGS: &[&str] = &[
+        "--out", "-o", "--render", "--view", "--size", "--allow-import-dir", "--fs-root", "--unit", "-u", "--draw",
+        "--dialect", "-d", "--camera", "--turntable",
+    ];
+    let mut positional: Vec<&String> = Vec::new();
+    let mut flags: Vec<String> = Vec::new();
+    let mut i = 0;
+    while i < rest.len() {
+        let a = rest[i].as_str();
+        if a.starts_with('-') && a != "-" {
+            flags.push(rest[i].clone());
+            if VALUE_FLAGS.contains(&a) && i + 1 < rest.len() {
+                i += 1;
+                flags.push(rest[i].clone());
+            }
+        } else {
+            positional.push(&rest[i]);
+        }
+        i += 1;
+    }
+    if positional.len() != 2 {
+        eprintln!("ERR: usage: viczx-sculpt paint <model.glb|obj|stl> <script> [--out f] [--render f.png] [--view v] [--size n]");
+        process::exit(2);
+    }
+    let model_arg = PathBuf::from(positional[0]);
+    let model = if model_arg.is_absolute() {
+        model_arg
+    } else {
+        std::env::current_dir().unwrap_or_default().join(model_arg)
+    };
+    if !model.is_file() {
+        eprintln!("ERR: model not found: {}", model.display());
+        process::exit(2);
+    }
+    let script_src = match std::fs::read_to_string(positional[1]) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("ERR: cannot read '{}': {e}", positional[1]);
+            process::exit(2);
+        }
+    };
+    // Forward slashes keep the path free of string escapes in the script language.
+    let path_lit = format!("\"{}\"", model.to_string_lossy().replace('\\', "/"));
+    let is_glb = model.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("glb"));
+    let prelude = if is_glb {
+        let names = viczx_sculpt_core::Scene::new().load_glb_parts(&model.to_string_lossy(), None).map(|parts| {
+            parts.into_iter().map(|(name, _)| name).collect::<Vec<String>>()
+        });
+        match names {
+            // the single part becomes `model` alone, so it is not exported twice
+            Ok(names) if names.len() == 1 && names[0] != "model" => {
+                format!("load_scene({path_lit})\nmodel = {0}\ndel(\"{0}\")\n", names[0])
+            }
+            Ok(names) if names.len() == 1 => format!("load_scene({path_lit})\n"),
+            _ => format!("load_scene({path_lit})\n"),
+        }
+    } else {
+        format!("model = load({path_lit})\n")
+    };
+    let tmp = std::env::temp_dir().join(format!("viczx_paint_{}.sculta", process::id()));
+    if let Err(e) = std::fs::write(&tmp, format!("{prelude}{script_src}\n")) {
+        eprintln!("ERR: cannot write temporary script '{}': {e}", tmp.display());
+        process::exit(2);
+    }
+    let mut out = vec!["eval".to_string(), "--scene".to_string(), tmp.to_string_lossy().into_owned()];
+    out.extend(flags);
+    out
+}
+
 fn parse_limit_value(flag: &str, raw: &str) -> usize {
     match raw.trim().parse::<usize>() {
         Ok(n) if n > 0 => n,

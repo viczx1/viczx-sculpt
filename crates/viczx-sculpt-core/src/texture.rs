@@ -16,10 +16,12 @@ pub enum Pattern {
     Bricks,
     Checker,
     Gradient,
+    /// Always the first colour: a flat fill, mainly for layers.
+    Solid,
 }
 
 impl Pattern {
-    pub const NAMES: &'static str = "noise, cells, cracks, stripes, rings, bricks, checker, gradient";
+    pub const NAMES: &'static str = "noise, cells, cracks, stripes, rings, bricks, checker, gradient, solid";
 
     pub fn parse(name: &str) -> Option<Self> {
         Some(match name {
@@ -31,6 +33,7 @@ impl Pattern {
             "bricks" => Self::Bricks,
             "checker" => Self::Checker,
             "gradient" => Self::Gradient,
+            "solid" => Self::Solid,
             _ => return None,
         })
     }
@@ -56,6 +59,9 @@ pub struct Texture {
     pub seed: u64,
     /// Baked image size in pixels.
     pub res: u32,
+    /// Layers painted over this texture in order (see [`Layer`]). Empty for a plain texture.
+    #[serde(default)]
+    pub layers: Vec<Layer>,
 }
 
 pub const PRESET_NAMES: &str =
@@ -102,6 +108,7 @@ pub fn preset(name: &str) -> Option<(Texture, f32, f32)> {
         rough_var,
         seed: 0,
         res: 1024,
+        layers: Vec::new(),
     };
     Some((tex, roughness, metallic))
 }
@@ -226,6 +233,7 @@ impl Texture {
                 let v = q.z.clamp(0.0, 1.0);
                 (v, 0.0)
             }
+            Pattern::Solid => (0.0, 0.0),
         };
         let mut height = height;
         if self.grain > 0.0 {
@@ -279,6 +287,228 @@ impl Texture {
     }
 }
 
+/// A region selector for a layer. Each returns coverage 0..1 at a surface point.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub enum Mask {
+    /// Surface faces up (normal z near 1).
+    Up,
+    Down,
+    /// Vertical walls.
+    Side,
+    /// Surface faces this direction.
+    Dir([f64; 3]),
+    /// Ramps from 0 at `low` to 1 at `high` along z (flipped when low > high).
+    Height(f64, f64),
+    /// Inside a ball of radius `r` around the centre.
+    Sphere([f64; 3], f64),
+    /// Inside an axis-aligned box.
+    Boxed([f64; 3], [f64; 3]),
+    /// Creases and concave areas (needs per-vertex curvature).
+    Cavity,
+    /// Sharp convex edges, for wear (needs per-vertex curvature).
+    Edges,
+    /// Irregular breakup noise at this feature size.
+    Noise(f64),
+}
+
+fn ramp(x: f64, a: f64, b: f64) -> f64 {
+    if (b - a).abs() < 1e-12 {
+        return if x >= a { 1.0 } else { 0.0 };
+    }
+    let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+impl Mask {
+    /// Coverage at a surface point with normal `n` and signed mean curvature `curv`
+    /// (positive on convex bulges, negative in creases). `soft` is the edge width: normal-based
+    /// masks use it as a band around their threshold, spatial masks as model units.
+    pub fn eval(&self, p: Vec3, n: Vec3, curv: f32, soft: f64) -> f64 {
+        let s = soft.max(0.005);
+        let w = s * 2.0;
+        match *self {
+            Mask::Up => ramp(n.z, 0.5 - w, 0.5 + w),
+            Mask::Down => ramp(-n.z, 0.5 - w, 0.5 + w),
+            Mask::Side => 1.0 - ramp(n.z.abs(), 0.5 - w, 0.5 + w),
+            Mask::Dir(d) => ramp(n.dot(Vec3::new(d[0], d[1], d[2]).normalized()), 0.5 - w, 0.5 + w),
+            Mask::Height(lo, hi) => ramp(p.z, lo, hi),
+            Mask::Sphere(c, r) => 1.0 - ramp((p - Vec3::new(c[0], c[1], c[2])).len(), r - s, r + s),
+            Mask::Boxed(lo, hi) => {
+                let x = [p.x, p.y, p.z];
+                (0..3).map(|k| ramp((x[k] - lo[k]).min(hi[k] - x[k]), -s, s)).product()
+            }
+            Mask::Cavity => ramp(-(curv as f64), 0.05, 0.25),
+            Mask::Edges => ramp(curv as f64, 0.05, 0.25),
+            Mask::Noise(scale) => ramp(fbm(p * (1.0 / scale.abs().max(1e-6)), 0x5EED), 0.5 - w, 0.5 + w),
+        }
+    }
+}
+
+fn default_opacity() -> f32 {
+    1.0
+}
+
+fn default_soft() -> f64 {
+    0.05
+}
+
+/// One paint layer over a texture: its own look, blended in where its masks cover the surface.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Layer {
+    /// The layer's own pattern and colours (its `layers` stay empty).
+    pub tex: Texture,
+    /// Strength 0..1, applied after the masks.
+    #[serde(default = "default_opacity")]
+    pub opacity: f32,
+    /// Roughness to blend towards where the layer covers; `None` keeps the base roughness.
+    #[serde(default)]
+    pub roughness: Option<f32>,
+    /// Metalness to blend towards where the layer covers; `None` keeps the base metalness.
+    #[serde(default)]
+    pub metallic: Option<f32>,
+    /// Masks, multiplied together. Empty means the whole surface.
+    #[serde(default)]
+    pub masks: Vec<Mask>,
+    /// Edge softness of the masks.
+    #[serde(default = "default_soft")]
+    pub soft: f64,
+    /// Flips the combined mask.
+    #[serde(default)]
+    pub invert: bool,
+}
+
+impl Layer {
+    /// Blend weight 0..1 at a surface point: masks multiplied, optionally inverted, times opacity.
+    pub fn weight(&self, p: Vec3, n: Vec3, curv: f32) -> f64 {
+        let mut m = 1.0;
+        for mask in &self.masks {
+            m *= mask.eval(p, n, curv, self.soft);
+        }
+        if self.invert {
+            m = 1.0 - m;
+        }
+        m * self.opacity.clamp(0.0, 1.0) as f64
+    }
+}
+
+/// Surface look at one point after the base texture and all layers.
+#[derive(Debug, Clone, Copy)]
+pub struct Shade {
+    pub color: [f32; 3],
+    /// Normal offset from the normal passed in: the final normal is `(delta + n).normalized()`.
+    pub delta: Vec3,
+    pub rough: f32,
+    pub metal: f32,
+}
+
+/// Signed mean curvature per vertex, scaled by the mesh size so the masks do not depend on units
+/// or tessellation. Each edge neighbour gives a normal curvature `-2 (d . n) / |d|^2` (exactly
+/// 1/radius on a circle), and the neighbours are averaged. Positive on convex bulges and edges,
+/// negative in creases and concave areas.
+pub fn vertex_curvature(mesh: &PolyMesh) -> Vec<f32> {
+    let nv = mesh.verts.len();
+    let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+    for p in &mesh.verts {
+        for (k, c) in [p.x, p.y, p.z].into_iter().enumerate() {
+            lo[k] = lo[k].min(c);
+            hi[k] = hi[k].max(c);
+        }
+    }
+    let diag = ((hi[0] - lo[0]).powi(2) + (hi[1] - lo[1]).powi(2) + (hi[2] - lo[2]).powi(2)).sqrt();
+    if !diag.is_finite() || diag <= 0.0 {
+        return vec![0.0; nv];
+    }
+    let scale = diag / 20.0;
+    let mut nbrs: Vec<Vec<usize>> = vec![Vec::new(); nv];
+    let mut normal = vec![Vec3::ZERO; nv];
+    for (fi, f) in mesh.faces.iter().enumerate() {
+        let k = f.verts.len();
+        let fnrm = mesh.face_normal(fi);
+        for i in 0..k {
+            let (a, b) = (f.verts[i], f.verts[(i + 1) % k]);
+            if a == b || a >= nv || b >= nv {
+                continue;
+            }
+            nbrs[a].push(b);
+            nbrs[b].push(a);
+            normal[a] = normal[a] + fnrm;
+            normal[b] = normal[b] + fnrm;
+        }
+    }
+    let mut out = vec![0.0f32; nv];
+    for v in 0..nv {
+        let list = &mut nbrs[v];
+        list.sort_unstable();
+        list.dedup();
+        if list.is_empty() || normal[v].len_sq() <= 0.0 {
+            continue;
+        }
+        let nrm = normal[v].normalized();
+        let p = mesh.verts[v];
+        let (mut acc, mut cnt) = (0.0, 0.0);
+        for &u in list.iter() {
+            let d = mesh.verts[u] - p;
+            let l2 = d.len_sq();
+            if l2 > 1e-24 {
+                acc += -2.0 * d.dot(nrm) / l2;
+                cnt += 1.0;
+            }
+        }
+        if cnt > 0.0 {
+            out[v] = (acc / cnt * scale) as f32;
+        }
+    }
+    out
+}
+
+/// True when any layer on the mesh uses a cavity or edge mask (needs [`vertex_curvature`]).
+pub fn mesh_needs_curvature(mesh: &PolyMesh) -> bool {
+    mesh.materials.iter().any(|m| m.texture.as_deref().is_some_and(|t| t.needs_curvature()))
+}
+
+impl Texture {
+    /// Final look at a surface point: this texture, then each layer in order. Without layers the
+    /// colour and normal equal [`Texture::sample`]. `mat_rough`/`mat_metal` are the material's values.
+    /// `n` is the face normal (used for the relief); `mask_n` is the smooth normal that layer masks
+    /// read, so mask edges follow the surface instead of the triangles.
+    pub fn shade(&self, p: Vec3, n: Vec3, mask_n: Vec3, curv: f32, mat_rough: f32, mat_metal: f32) -> Shade {
+        let (color, t, bumped) = self.sample(p, n);
+        let mut s = Shade {
+            color,
+            delta: bumped - n,
+            rough: mat_rough + (t - 0.5) * 2.0 * self.rough_var,
+            metal: mat_metal,
+        };
+        for layer in &self.layers {
+            let w = layer.weight(p, mask_n, curv);
+            if w <= 0.0 {
+                continue;
+            }
+            let (lc, lt, lb) = layer.tex.sample(p, n);
+            let wf = w as f32;
+            let mix = |a: f32, b: f32| a + (b - a) * wf;
+            s.color = [mix(s.color[0], lc[0]), mix(s.color[1], lc[1]), mix(s.color[2], lc[2])];
+            if layer.tex.bump > 0.0 {
+                s.delta = s.delta * (1.0 - w) + (lb - n) * w;
+            }
+            if let Some(r) = layer.roughness {
+                s.rough = mix(s.rough, r);
+            } else if layer.tex.rough_var != 0.0 {
+                s.rough = mix(s.rough, mat_rough + (lt - 0.5) * 2.0 * layer.tex.rough_var);
+            }
+            if let Some(m) = layer.metallic {
+                s.metal = mix(s.metal, m);
+            }
+        }
+        s
+    }
+
+    /// True when a layer needs per-vertex curvature.
+    pub fn needs_curvature(&self) -> bool {
+        self.layers.iter().any(|l| l.masks.iter().any(|k| matches!(k, Mask::Cavity | Mask::Edges)))
+    }
+}
+
 /// Baked maps for one mesh, as PNG files.
 pub struct Baked {
     /// The mesh re-unwrapped so every face has its own place in the images.
@@ -295,6 +525,24 @@ pub fn has_textures(mesh: &PolyMesh) -> bool {
 
 /// Bake every textured material of `mesh` into one atlas. `None` when nothing is textured.
 pub fn bake(mesh: &PolyMesh) -> Result<Option<Baked>, String> {
+    let Some(raw) = bake_raw(mesh)? else { return Ok(None) };
+    let res = raw.res as u32;
+    let png = |img: &[u8]| crate::render::encode_png_rgb(res, res, img);
+    let (base_color, rough_metal, normal) = (png(&raw.base), png(&raw.rough_metal), png(&raw.normal));
+    Ok(Some(Baked { mesh: raw.mesh, base_color, rough_metal, normal }))
+}
+
+/// Uncompressed RGB atlases of a bake, `res` x `res` pixels each.
+pub struct RawBake {
+    pub mesh: PolyMesh,
+    pub res: usize,
+    pub base: Vec<u8>,
+    pub rough_metal: Vec<u8>,
+    pub normal: Vec<u8>,
+}
+
+/// [`bake`] without PNG encoding.
+pub fn bake_raw(mesh: &PolyMesh) -> Result<Option<RawBake>, String> {
     if !has_textures(mesh) {
         return Ok(None);
     }
@@ -303,6 +551,7 @@ pub fn bake(mesh: &PolyMesh) -> Result<Option<Baked>, String> {
     let mut out = mesh.clone();
     crate::uv::unwrap_lscm(&mut out, 66.0, 4.0 / res as f32)?;
     let (normals, offsets) = out.compute_corner_normals_flat();
+    let curv_v = if mesh_needs_curvature(&out) { vertex_curvature(&out) } else { Vec::new() };
 
     let mut base = vec![0u8; res * res * 3];
     let mut rm = vec![0u8; res * res * 3];
@@ -319,6 +568,7 @@ pub fn bake(mesh: &PolyMesh) -> Result<Option<Baked>, String> {
             let uv = [a, b, c].map(|i| (f.uvs[i][0] as f64 * res as f64, (1.0 - f.uvs[i][1] as f64) * res as f64));
             let pos = [a, b, c].map(|i| out.verts[f.verts[i]]);
             let nrm = [a, b, c].map(|i| normals[offsets[fi] + i]);
+            let cv = [a, b, c].map(|i| if curv_v.is_empty() { 0.0 } else { curv_v[f.verts[i]] });
             let det = (uv[1].0 - uv[0].0) * (uv[2].1 - uv[0].1) - (uv[2].0 - uv[0].0) * (uv[1].1 - uv[0].1);
             if det.abs() < 1e-12 {
                 continue;
@@ -349,9 +599,9 @@ pub fn bake(mesh: &PolyMesh) -> Result<Option<Baked>, String> {
                     let (color, rough, metal, bumped) = match &mat.texture {
                         Some(tex) => {
                             let n_face = if face_n.len_sq() > 0.0 { face_n } else { n };
-                            let (color, t, bumped) = tex.sample(p, n_face);
-                            let rough = (mat.roughness + (t - 0.5) * 2.0 * tex.rough_var).clamp(0.02, 1.0);
-                            (color, rough, mat.metallic, (bumped - n_face + n).normalized())
+                            let curv = (cv[0] as f64 * w0 + cv[1] as f64 * w1 + cv[2] as f64 * w2) as f32;
+                            let s = tex.shade(p, n_face, n, curv, mat.roughness, mat.metallic);
+                            (s.color, s.rough.clamp(0.02, 1.0), s.metal, (s.delta + n).normalized())
                         }
                         None => ([mat.color[0], mat.color[1], mat.color[2]], mat.roughness, mat.metallic, n),
                     };
@@ -368,9 +618,7 @@ pub fn bake(mesh: &PolyMesh) -> Result<Option<Baked>, String> {
         }
     }
     dilate(&mut [&mut base, &mut rm, &mut nm], &mut filled, res, 4);
-    let png = |img: &[u8]| crate::render::encode_png_rgb(res as u32, res as u32, img);
-    let (base_color, rough_metal, normal) = (png(&base), png(&rm), png(&nm));
-    Ok(Some(Baked { mesh: out, base_color, rough_metal, normal }))
+    Ok(Some(RawBake { mesh: out, res, base, rough_metal: rm, normal: nm }))
 }
 
 /// Grow each chart outwards so filtering at its edge never picks up empty pixels.

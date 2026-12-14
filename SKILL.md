@@ -152,6 +152,19 @@ del("head")
 ### Textures
 `paint(preset)` then override anything: `colors=[low,...,high]`, `scale` (feature size), `stretch=(x,y,z)`, `warp`, `grain`, `bump` (relief depth), `roughness`, `metallic`, `seed`, `res` (baked pixels), `faces="top"`. Swatches: `examples/textures.sculta`. Paint after positioning a part; textures travel to `.glb` and the PNG preview only (other formats get the average colour).
 
+### Layered painting
+Paint a base, then stack layers that only show where a mask covers the surface (like paint layers in a texture tool). Call `paint` first; `layer` errors otherwise.
+```viczx-sculpt
+cat = _skin
+  | paint("noise", colors=[(0.70,0.36,0.11), (0.88,0.52,0.22)], scale=0.22, grain=0.45)
+  | layer("noise", colors=[(0.10,0.04,0.02), (0.55,0.25,0.08), (0.95,0.55,0.22)], scale=0.12, stretch=(4,0.35,4), mask=[("dir",(0,0,1)), ("noise",0.3)], opacity=0.9)
+  | layer("solid", colors=[(0.97,0.95,0.92)], mask=[("dir",(0,-0.8,-0.4)), ("height",1.45,0.6)], soft=0.1)
+  | layer("solid", colors=[(0.25,0.11,0.05)], mask="cavity", opacity=0.6)
+```
+Masks: `"up"`, `"down"`, `"side"`, `("dir",(x,y,z))`, `("height",lo,hi)`, `("sphere",(x,y,z),r)`, `("box",lo,hi)`, `"cavity"` (creases), `"edges"` (wear), `("noise",size)`. A list multiplies its masks, and a list may not start with a plain name. `soft=` sets edge width, `invert=true` flips. `layer("solid", colors=[c])` is a flat colour. Layers stack in order and bake into the `.glb` and the PNG. Example: `examples/painted_cat.sculta`.
+
+Paint an existing model: `viczx-sculpt paint model.glb paint.sculta --out out.glb --render out.png --view iso`. The script lines use `model = model | paint(...) | layer(...)`. glTF nodes are named parts; a single-part file is `model`.
+
 ### Rig and animate
 ```viczx-sculpt
 arm = cyl(0.12, 1.2, segs=24, z0=0)

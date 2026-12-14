@@ -558,7 +558,7 @@ fn max_pipe_positional(op_name: &str) -> Option<usize> {
         "mirror" => 2,
         "pattern_linear" | "array" | "pattern_radial" | "radial" => 3,
         "decimate" | "lod" | "remesh" | "group" => 1,
-        "budget" | "uv_box" | "paint" | "anim" => 1,
+        "budget" | "uv_box" | "paint" | "layer" | "anim" => 1,
         "rig" | "pose" => 1,
         "displace" | "rock" | "stairs" => 4,
         "terrain" => 7,
@@ -608,7 +608,7 @@ const PIPE_OP_NAMES: &[&str] = &[
     "add", "union", "cut", "sub", "diff", "intersect", "bevel", "shell", "extrude", "inset", "subsurf",
     "subdiv", "move", "translate", "rot", "rotate", "scale", "align_z0", "align", "on", "place_on", "stick", "mat", "material",
     "color", "mirror", "pattern_linear", "array", "pattern_radial", "radial", "decimate", "lod", "smooth", "flat",
-    "solidify", "deform", "unwrap", "uv", "vcolor", "bake_color", "remesh", "bisect", "pivot", "group", "paint", "blend", "hull",
+    "solidify", "deform", "unwrap", "uv", "vcolor", "bake_color", "remesh", "bisect", "pivot", "group", "paint", "layer", "blend", "hull",
     "rig", "anim", "pose",
 ];
 
@@ -764,6 +764,7 @@ fn allowed_pipe_kwargs(op_name: &str) -> Option<&'static [&'static str]> {
         "rig" | "pose" => &[],
         "uv_box" => &["scale"],
         "paint" => &["preset", "pattern", "colors", "scale", "stretch", "warp", "grain", "bump", "seed", "res", "roughness", "metallic", "rough_var", "faces", "tag"],
+        "layer" => &["preset", "pattern", "colors", "mask", "opacity", "soft", "invert", "scale", "stretch", "warp", "grain", "bump", "seed", "roughness", "metallic", "rough_var"],
         "blend" => &["k", "res", "cut", "tris"],
         "displace" => &["amp", "scale", "seed", "octaves"],
         "rock" => &["r", "radius", "segs", "seed", "rough", "rot", "rotate", "at", "center", "z0"],
@@ -857,7 +858,8 @@ fn finish_skin(m: PolyMesh, tris: Option<&Val>, op_id: u32, ctx: &str) -> Result
     viczx_sculpt_core::ps2::budget(&m, tris, op_id).map_err(|e| format!("{ctx}: {e}"))
 }
 
-fn paint_mesh(mesh: &mut PolyMesh, pos: &[Val], kw: &HashMap<String, Val>, ctx: &str) -> Result<(), String> {
+/// Texture, roughness and metalness described by the arguments of `paint(...)` or `layer(...)`.
+fn texture_from_args(pos: &[Val], kw: &HashMap<String, Val>, ctx: &str) -> Result<(viczx_sculpt_core::texture::Texture, f32, f32), String> {
     use viczx_sculpt_core::texture::{preset, Pattern, PRESET_NAMES};
     let name = kw.get("preset").or_else(|| pos.first()).map(|v| v.as_str(ctx)).transpose()?.unwrap_or("noise");
     let (mut tex, mut roughness, mut metallic) = match preset(name) {
@@ -926,6 +928,12 @@ fn paint_mesh(mesh: &mut PolyMesh, pos: &[Val], kw: &HashMap<String, Val>, ctx: 
     if let Some(v) = num("metallic")? {
         metallic = v.clamp(0.0, 1.0) as f32;
     }
+    Ok((tex, roughness, metallic))
+}
+
+fn paint_mesh(mesh: &mut PolyMesh, pos: &[Val], kw: &HashMap<String, Val>, ctx: &str) -> Result<(), String> {
+    let (tex, roughness, metallic) = texture_from_args(pos, kw, ctx)?;
+    let name = kw.get("preset").or_else(|| pos.first()).map(|v| v.as_str(ctx)).transpose()?.unwrap_or("noise");
     let tag = kw.get("faces").or_else(|| kw.get("tag")).map(|v| v.as_str(ctx)).transpose()?;
     let avg = tex.average_color();
     let material = viczx_sculpt_core::Material {
@@ -938,6 +946,93 @@ fn paint_mesh(mesh: &mut PolyMesh, pos: &[Val], kw: &HashMap<String, Val>, ctx: 
     };
     mesh.assign_material(material, tag);
     Ok(())
+}
+
+/// `layer(name, mask=..., opacity=, soft=, invert=, ...)`: adds a layer over the most recently
+/// painted material. The name and colour/pattern options are those of `paint(...)`.
+fn layer_mesh(mesh: &mut PolyMesh, pos: &[Val], kw: &HashMap<String, Val>, ctx: &str) -> Result<(), String> {
+    use viczx_sculpt_core::texture::Layer;
+    let Some(idx) = mesh.materials.iter().rposition(|m| m.texture.is_some()) else {
+        return Err(format!("{ctx}: call paint(...) before layer(...)"));
+    };
+    let (mut tex, _, _) = texture_from_args(pos, kw, ctx)?;
+    tex.layers.clear();
+    let num = |key: &str| kw.get(key).map(|v| v.as_num(ctx)).transpose();
+    let opacity = num("opacity")?.unwrap_or(1.0);
+    let soft = num("soft")?.unwrap_or(0.05);
+    if soft.is_nan() || soft < 0.0 {
+        return Err(format!("{ctx}: soft must be zero or positive"));
+    }
+    let invert = kw.get("invert").map(|v| v.as_bool(ctx)).transpose()?.unwrap_or(false);
+    let masks = match kw.get("mask") {
+        Some(v) => parse_mask_value(v, ctx)?,
+        None => Vec::new(),
+    };
+    let layer = Layer {
+        tex,
+        opacity: opacity.clamp(0.0, 1.0) as f32,
+        roughness: num("roughness")?.map(|v| v.clamp(0.0, 1.0) as f32),
+        metallic: num("metallic")?.map(|v| v.clamp(0.0, 1.0) as f32),
+        masks,
+        soft,
+        invert,
+    };
+    if let Some(tex) = mesh.materials[idx].texture.as_mut() {
+        tex.layers.push(layer);
+    }
+    Ok(())
+}
+
+/// A mask given as a name (`"up"`) or a tuple (`("sphere", (x, y, z), r)`), or a list of them.
+fn parse_mask_value(v: &Val, ctx: &str) -> Result<Vec<viczx_sculpt_core::texture::Mask>, String> {
+    match v {
+        Val::Str(s) => Ok(vec![named_mask(s, &[], ctx)?]),
+        Val::List(items) => match items.first() {
+            Some(Val::Str(s)) => Ok(vec![named_mask(s, &items[1..], ctx)?]),
+            _ => {
+                let mut out = Vec::new();
+                for it in items {
+                    out.extend(parse_mask_value(it, ctx)?);
+                }
+                Ok(out)
+            }
+        },
+        _ => Err(format!("{ctx}: mask must be a name like \"up\" or a tuple like (\"sphere\", (x, y, z), r)")),
+    }
+}
+
+fn named_mask(name: &str, args: &[Val], ctx: &str) -> Result<viczx_sculpt_core::texture::Mask, String> {
+    use viczx_sculpt_core::texture::Mask;
+    let need = |i: usize| args.get(i).ok_or_else(|| format!("{ctx}: mask '{name}' is missing an argument"));
+    let num = |i: usize| need(i)?.as_num(ctx);
+    let v3 = |i: usize| -> Result<[f64; 3], String> {
+        let v = need(i)?.as_vec3(ctx)?;
+        Ok([v.x, v.y, v.z])
+    };
+    let positive = |x: f64| if x > 0.0 { Ok(x) } else { Err(format!("{ctx}: mask '{name}' needs a positive size")) };
+    Ok(match name {
+        "up" => Mask::Up,
+        "down" => Mask::Down,
+        "side" => Mask::Side,
+        "cavity" => Mask::Cavity,
+        "edges" => Mask::Edges,
+        "dir" => {
+            let d = v3(0)?;
+            if d.iter().all(|c| *c == 0.0) {
+                return Err(format!("{ctx}: mask 'dir' needs a non-zero direction"));
+            }
+            Mask::Dir(d)
+        }
+        "height" => Mask::Height(num(0)?, num(1)?),
+        "sphere" => Mask::Sphere(v3(0)?, positive(num(1)?)?),
+        "box" => Mask::Boxed(v3(0)?, v3(1)?),
+        "noise" => Mask::Noise(if args.is_empty() { 0.3 } else { positive(num(0)?)? }),
+        other => {
+            return Err(format!(
+                "{ctx}: unknown mask '{other}' (use up, down, side, dir, height, sphere, box, cavity, edges, noise)"
+            ))
+        }
+    })
 }
 
 #[inline]
@@ -962,6 +1057,7 @@ fn is_inplace_refinement_op(name: &str) -> bool {
             | "unwrap"
             | "uv"
             | "paint"
+            | "layer"
             | "blend"
             | "remesh"
             | "bisect"
@@ -2329,7 +2425,7 @@ impl<'a> Parser<'a> {
             | "mat" | "material" | "color"
             | "decimate" | "lod" | "smooth" | "flat" | "solidify" | "deform"
             | "unwrap" | "uv" | "vcolor" | "bake_color" | "remesh" | "bisect" | "pivot"
-            | "displace" | "budget" | "uv_box" | "paint" | "hull" => {
+            | "displace" | "budget" | "uv_box" | "paint" | "layer" | "hull" => {
                 if pos.is_empty() {
                     return Err(format!("{ctx}: requires target mesh as first argument (or use `mesh | {name}(...)`)"));
                 }
@@ -3373,6 +3469,10 @@ impl<'a> Parser<'a> {
             }
             "paint" => {
                 paint_mesh(&mut mesh, &pos, &kw, &ctx)?;
+                Ok(mesh)
+            }
+            "layer" => {
+                layer_mesh(&mut mesh, &pos, &kw, &ctx)?;
                 Ok(mesh)
             }
             "uv_box" => {

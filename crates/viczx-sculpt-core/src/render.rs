@@ -1020,7 +1020,12 @@ fn render_framebuffer(
         alpha: f32,
         double_sided: bool,
         texture: Option<&'m crate::texture::Texture>,
+        /// Per-corner curvature for cavity/edge layers (zeros otherwise).
+        curv: [f32; 3],
     }
+
+    let vert_curv = if crate::texture::mesh_needs_curvature(mesh) { crate::texture::vertex_curvature(mesh) } else { Vec::new() };
+    let curv_of = |v: usize| vert_curv.get(v).copied().unwrap_or(0.0);
 
     let corner_normals = if mesh.smooth_angle_deg.is_some() {
         Some(mesh.compute_corner_normals_flat())
@@ -1106,6 +1111,7 @@ fn render_framebuffer(
                     alpha,
                     double_sided,
                     texture: mesh.materials.get(f.mat_id as usize).and_then(|m| m.texture.as_deref()),
+                    curv: [curv_of(f.verts[ca]), curv_of(f.verts[cb]), curv_of(f.verts[cc])],
                 });
             }
         } else {
@@ -1120,6 +1126,7 @@ fn render_framebuffer(
                     alpha,
                     double_sided,
                     texture: mesh.materials.get(f.mat_id as usize).and_then(|m| m.texture.as_deref()),
+                    curv: [curv_of(tri[0]), curv_of(tri[1]), curv_of(tri[2])],
                 });
             }
         }
@@ -1229,8 +1236,10 @@ fn render_framebuffer(
                         let n = (normals[0] * w[0] as f64 + normals[1] * w[1] as f64 + normals[2] * w[2] as f64)
                             .normalized()
                             * flip;
-                        let (base, _, bumped) = tex.sample(p, n_face);
-                        let nv = (bumped - n_face + n).normalized();
+                        let curv = t.curv[0] * w[0] + t.curv[1] * w[1] + t.curv[2] * w[2];
+                        let s = tex.shade(p, n_face, n, curv, 0.5, 0.0);
+                        let base = s.color;
+                        let nv = (s.delta + n).normalized();
                         let lum = (0.24
                             + 0.16 * (0.5 + 0.5 * nv.z)
                             + 0.52 * nv.dot(key_dir).max(0.0)
