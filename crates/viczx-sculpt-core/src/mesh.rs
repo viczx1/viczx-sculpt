@@ -400,6 +400,10 @@ pub struct PolyMesh {
     /// so watertightness and volume checks do not apply; it is exported and rendered double-sided.
     #[serde(default)]
     pub open_surface: bool,
+    /// Optional shading normal per vertex: every corner at a vertex with `Some(n)` shades with `n`
+    /// instead of the computed normal. Empty when unused. Fur tufts use it to shade like their skin.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shading_normals: Vec<Option<Vec3>>,
     /// Optional rig (bones, skin weights, animations); `None` for static meshes.
     #[serde(default)]
     pub skeleton: Option<Box<crate::rig::Skeleton>>,
@@ -472,6 +476,7 @@ impl PolyMesh {
             surfaces: Vec::new(),
             open_surface: false,
             skeleton: None,
+            shading_normals: Vec::new(),
             next_lineage: 1,
             si_cert: None,
             manifold_cert: None,
@@ -717,6 +722,16 @@ impl PolyMesh {
                     }
                 };
                 flat.push(n);
+            }
+        }
+        // Per-vertex shading overrides (see `shading_normals`).
+        if self.shading_normals.iter().any(Option::is_some) {
+            for (fi, f) in self.faces.iter().enumerate() {
+                for (ci, &vi) in f.verts.iter().enumerate() {
+                    if let Some(Some(nv)) = self.shading_normals.get(vi) {
+                        flat[face_offsets[fi] + ci] = nv.normalized();
+                    }
+                }
             }
         }
         (flat, face_offsets)

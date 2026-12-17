@@ -1,0 +1,5 @@
+# Standing cat, kitten, dog and puppy (pose="standing"): horizontal body, four straight legs, head up.
+cat = creature("cat", coat="orange_tabby", pose="standing") | move(-1.0, 0, 0)
+kitten = creature("kitten", coat="tuxedo", pose="standing") | move(-0.4, 0, 0)
+dog = creature("dog", coat="golden", pose="standing") | move(0.3, 0, 0)
+puppy = creature("puppy", coat="dalmatian", pose="standing") | move(1.1, 0, 0)

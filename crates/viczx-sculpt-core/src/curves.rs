@@ -597,7 +597,8 @@ pub fn make_sweep_advanced(
 /// Each edge is moved along its outward normal and neighbouring offset lines are intersected
 /// (miter joins). A miter tip farther than `2*|d|` from the original vertex is replaced by two
 /// bevel points. Works for convex and simple concave polygons; inward offsets deeper than the
-/// local feature size may fold over and are not trimmed.
+/// local feature size make the offset fold over; the folded loops are dropped. If several pieces or no piece
+/// remain, the call errors instead of returning a self-intersecting outline.
 pub fn offset_polygon_2d(pts: &[(f64, f64)], d: f64) -> Result<Vec<(f64, f64)>, String> {
     if !d.is_finite() {
         return Err("offset2d needs a finite distance".into());
@@ -680,7 +681,72 @@ pub fn offset_polygon_2d(pts: &[(f64, f64)], d: f64) -> Result<Vec<(f64, f64)>, 
             out.push(m);
         }
     }
-    Ok(out)
+    let mut loops = keep_offset_loops(out, s);
+    match loops.len() {
+        0 => Err("offset2d removes the whole shape: the distance is larger than the shape allows".into()),
+        1 => Ok(loops.remove(0)),
+        k => Err(format!("offset2d splits the shape into {k} pieces; offset each piece separately")),
+    }
+}
+
+/// Intersection point of two segments that cross properly (see `segs_properly_intersect`).
+fn seg_cross_point(a: (f64, f64), b: (f64, f64), c: (f64, f64), d: (f64, f64)) -> (f64, f64) {
+    let r = (b.0 - a.0, b.1 - a.1);
+    let s = (d.0 - c.0, d.1 - c.1);
+    let denom = r.0 * s.1 - r.1 * s.0;
+    if denom.abs() < 1e-300 {
+        return a;
+    }
+    let t = ((c.0 - a.0) * s.1 - (c.1 - a.1) * s.0) / denom;
+    (a.0 + t * r.0, a.1 + t * r.1)
+}
+
+/// Splits a closed offset polyline at its self-intersections and keeps only the loops whose signed
+/// area has the input orientation `sign`. A large inward offset leaves reversed loops ("folds")
+/// behind at concave corners; those have the opposite sign and are dropped. Returns the valid loops.
+fn keep_offset_loops(poly: Vec<(f64, f64)>, sign: f64) -> Vec<Vec<(f64, f64)>> {
+    let n = poly.len();
+    if n < 3 {
+        return Vec::new();
+    }
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[(i + 1) % n]);
+        for j in (i + 2)..n {
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            let (c, d) = (poly[j], poly[(j + 1) % n]);
+            if segs_properly_intersect(a, b, c, d) {
+                let x = seg_cross_point(a, b, c, d);
+                // Loop 1: x, poly[i+1..=j].  Loop 2: x, poly[j+1..=i] (wrapping).
+                let mut first = vec![x];
+                first.extend((i + 1..=j).map(|k| poly[k]));
+                let mut second = vec![x];
+                let mut k = (j + 1) % n;
+                loop {
+                    second.push(poly[k]);
+                    if k == i {
+                        break;
+                    }
+                    k = (k + 1) % n;
+                }
+                let mut kept = keep_offset_loops(first, sign);
+                kept.extend(keep_offset_loops(second, sign));
+                return kept;
+            }
+        }
+    }
+    let area2: f64 = (0..n)
+        .map(|i| {
+            let (a, b) = (poly[i], poly[(i + 1) % n]);
+            a.0 * b.1 - b.0 * a.1
+        })
+        .sum();
+    if area2 * sign > 1e-12 {
+        vec![poly]
+    } else {
+        Vec::new()
+    }
 }
 
 /// Centripetal Catmull-Rom point on the span `p1..p2` at parameter `t` in `[t1, t2]`.

@@ -68,3 +68,45 @@ fn dxf_of_box_has_layers_and_lines() {
         assert!(text.contains(needle), "DXF missing '{needle}'");
     }
 }
+
+/// Proper crossings between non-adjacent edges of a closed outline (cross-product test).
+fn has_self_crossing(pts: &[(f64, f64)]) -> bool {
+    let n = pts.len();
+    let cross = |o: (f64, f64), a: (f64, f64), b: (f64, f64)| (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0);
+    for i in 0..n {
+        for j in (i + 2)..n {
+            if i == 0 && j == n - 1 {
+                continue;
+            }
+            let (a, b, c, d) = (pts[i], pts[(i + 1) % n], pts[j], pts[(j + 1) % n]);
+            let (d1, d2) = (cross(a, b, c), cross(a, b, d));
+            let (d3, d4) = (cross(c, d, a), cross(c, d, b));
+            if d1 * d2 < 0.0 && d3 * d4 < 0.0 {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+#[test]
+fn inward_offset_of_l_shape_drops_folds_or_errors() {
+    // Arms are 1 wide. Inset 0.4 leaves a valid L of area 1.24; inset 0.6 erases it.
+    let l_shape = [(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (1.0, 1.0), (1.0, 4.0), (0.0, 4.0)];
+    let inset = offset_polygon_2d(&l_shape, -0.4).expect("valid inset");
+    assert!(!has_self_crossing(&inset), "inset outline crosses itself");
+    let area = shoelace(&inset);
+    assert!((area - 1.24).abs() < 1e-9, "inset L area was {area}");
+
+    let err = offset_polygon_2d(&l_shape, -0.6).expect_err("shape vanishes");
+    assert!(err.contains("removes the whole shape"), "unexpected error: {err}");
+
+    // Sweeping the distance never returns a folded outline.
+    for k in 0..30 {
+        let d = -0.05 * f64::from(k);
+        if let Ok(poly) = offset_polygon_2d(&l_shape, d) {
+            assert!(!has_self_crossing(&poly), "fold survived at d={d}");
+            assert!(shoelace(&poly) > 0.0 && poly.len() >= 3);
+        }
+    }
+}

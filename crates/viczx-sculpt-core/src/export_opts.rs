@@ -22,6 +22,8 @@ pub struct ExportSettings {
     /// Auto-smooth angle in degrees for parts still on the built-in default; `Some(0.0)` makes
     /// them flat. `None` keeps the built-in default.
     pub smooth_deg: Option<f64>,
+    /// Write scene GLBs with quantized vertices (int16 positions, int8 normals; `--glb-quantize`).
+    pub glb_quantize: bool,
 }
 
 /// Options for the glTF 2.0 writers.

@@ -247,6 +247,45 @@ struct PackedGlbPrim {
     bmax: [f32; 3],
 }
 
+/// Quantisation of a mesh's positions: the centre and the uniform half-size `s` of their box, so
+/// that `x = c + s * q / 32767` for normalised int16 `q`. `None` when there is nothing to quantize.
+fn quant_bounds(packed: &[PackedGlbPrim]) -> Option<([f64; 3], f64)> {
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for p in packed {
+        for v in &p.positions {
+            for a in 0..3 {
+                lo[a] = lo[a].min(f64::from(v[a]));
+                hi[a] = hi[a].max(f64::from(v[a]));
+            }
+        }
+    }
+    if lo[0] > hi[0] {
+        return None;
+    }
+    let centre = [0, 1, 2].map(|a| (lo[a] + hi[a]) * 0.5);
+    let half = [0, 1, 2].map(|a| (hi[a] - lo[a]) * 0.5).into_iter().fold(0.0, f64::max);
+    (half > 0.0 && half.is_finite()).then_some((centre, half))
+}
+
+/// Normalised int16 position code for `p` under the quantisation `(c, s)`.
+fn quant_pos(p: [f32; 3], c: [f64; 3], s: f64) -> [i16; 3] {
+    [0, 1, 2].map(|a| (((f64::from(p[a]) - c[a]) / s) * 32767.0).round().clamp(-32767.0, 32767.0) as i16)
+}
+
+/// Normalised int8 normal code.
+fn quant_normal(n: [f32; 3]) -> [i8; 3] {
+    n.map(|v| (f64::from(v.clamp(-1.0, 1.0)) * 127.0).round() as i8)
+}
+
+/// Instance transform `M` for a quantized mesh becomes `M o D` with `D(x) = c + s * x`, which is
+/// again a TRS: translation `M(c)`, the same rotation, and scale `S * s`.
+fn dequant_trs(t: crate::instancing::Trs, quant: Option<([f64; 3], f64)>) -> crate::instancing::Trs {
+    let Some((c, s)) = quant else { return t };
+    let moved = t.apply_point(Vec3::new(c[0], c[1], c[2]));
+    crate::instancing::Trs { translation: [moved.x, moved.y, moved.z], rotation: t.rotation, scale: t.scale.map(|v| v * s) }
+}
+
 /// Build per-material-group compacted, unconditionally welded triangle primitives with
 /// strictly unit-length normals for compact, engine-clean glTF 2.0 export.
 /// Positions are scaled by `scale` (`unit.meters_per_unit()`) to glTF metres.
@@ -940,12 +979,14 @@ pub fn write_scene_glb_bytes_with_lights(
     for (ii, inst) in instances.iter().enumerate() {
         proto_clusters[inst.proto_idx].push(ii);
     }
+    // Per prototype: the quantisation `(centre, half-size)` of its positions, when it is quantized.
+    let mut proto_quant: Vec<Option<([f64; 3], f64)>> = vec![None; prototypes.len()];
 
     for (pi, arc_mesh) in prototypes.iter().enumerate() {
         let baked = crate::texture::bake(arc_mesh.as_ref())?;
         let mesh = baked.as_ref().map_or(arc_mesh.as_ref(), |b| &b.mesh);
         let mut maps: Option<[usize; 3]> = None;
-        let mut emissive_map: Option<usize> = None;
+        let mut emissive_map: Option<(usize, f32)> = None;
         if let Some(b) = &baked {
             let mut push_png = |png: &[u8]| {
                 while (bin.len() & 3) != 0 { bin.push(0); }
@@ -959,7 +1000,7 @@ pub fn write_scene_glb_bytes_with_lights(
             };
             maps = Some([&b.base_color, &b.rough_metal, &b.normal].map(|png| push_png(png)));
             if let Some(png) = b.emissive.as_deref() {
-                emissive_map = Some(push_png(png));
+                emissive_map = Some((push_png(png), b.emissive_strength));
             }
         }
         let has_mats = !mesh.materials.is_empty();
@@ -968,22 +1009,65 @@ pub fn write_scene_glb_bytes_with_lights(
             continue;
         }
 
+        // Quantized export: positions as normalised int16 and normals as normalised int8 (KHR_mesh_quantization).
+        // The dequantisation `x -> c + s * q / 32767` is carried by this mesh's instance nodes.
+        // Rigged meshes stay float because their skin reads the node-less vertex positions.
+        let quant = if opts.quantize && mesh.skeleton.is_none() { quant_bounds(&packed) } else { None };
+        proto_quant[pi] = quant;
+        if quant.is_some() {
+            used_extensions.insert("KHR_mesh_quantization");
+        }
+
         let mut prims: Vec<serde_json::Value> = Vec::with_capacity(packed.len());
         for p in &packed {
             while (bin.len() & 3) != 0 { bin.push(0); }
-            let pos_off = bin.len();
-            for v in &p.positions { for c in v { bin.extend_from_slice(&c.to_le_bytes()); } }
-            let pos_bv = bviews.len();
-            bviews.push(serde_json::json!({"buffer":0,"byteOffset":pos_off,"byteLength":p.positions.len()*12,"target":34962}));
-            let pos_acc = accessors.len();
-            accessors.push(serde_json::json!({"bufferView":pos_bv,"componentType":5126,"count":p.positions.len(),"type":"VEC3","min":p.bmin,"max":p.bmax}));
+            let (pos_acc, nrm_acc) = if let Some((c, s)) = quant {
+                // int16 positions and int8 normals are padded to 4-byte strides (8 and 4 bytes)
+                let pos_off = bin.len();
+                let mut qmin = [i64::MAX; 3];
+                let mut qmax = [i64::MIN; 3];
+                for v in &p.positions {
+                    let q = quant_pos(*v, c, s);
+                    for a in 0..3 {
+                        qmin[a] = qmin[a].min(i64::from(q[a]));
+                        qmax[a] = qmax[a].max(i64::from(q[a]));
+                        bin.extend_from_slice(&q[a].to_le_bytes());
+                    }
+                    bin.extend_from_slice(&[0, 0]);
+                }
+                let pos_bv = bviews.len();
+                bviews.push(serde_json::json!({"buffer":0,"byteOffset":pos_off,"byteLength":p.positions.len()*8,"byteStride":8,"target":34962}));
+                let pos_acc = accessors.len();
+                accessors.push(serde_json::json!({"bufferView":pos_bv,"componentType":5122,"normalized":true,"count":p.positions.len(),"type":"VEC3","min":qmin,"max":qmax}));
 
-            let nrm_off = bin.len();
-            for n in &p.normals { for c in n { bin.extend_from_slice(&c.to_le_bytes()); } }
-            let nrm_bv = bviews.len();
-            bviews.push(serde_json::json!({"buffer":0,"byteOffset":nrm_off,"byteLength":p.normals.len()*12,"target":34962}));
-            let nrm_acc = accessors.len();
-            accessors.push(serde_json::json!({"bufferView":nrm_bv,"componentType":5126,"count":p.normals.len(),"type":"VEC3"}));
+                let nrm_off = bin.len();
+                for n in &p.normals {
+                    for q in quant_normal(*n) {
+                        bin.push(q as u8);
+                    }
+                    bin.push(0);
+                }
+                let nrm_bv = bviews.len();
+                bviews.push(serde_json::json!({"buffer":0,"byteOffset":nrm_off,"byteLength":p.normals.len()*4,"byteStride":4,"target":34962}));
+                let nrm_acc = accessors.len();
+                accessors.push(serde_json::json!({"bufferView":nrm_bv,"componentType":5120,"normalized":true,"count":p.normals.len(),"type":"VEC3"}));
+                (pos_acc, nrm_acc)
+            } else {
+                let pos_off = bin.len();
+                for v in &p.positions { for c in v { bin.extend_from_slice(&c.to_le_bytes()); } }
+                let pos_bv = bviews.len();
+                bviews.push(serde_json::json!({"buffer":0,"byteOffset":pos_off,"byteLength":p.positions.len()*12,"target":34962}));
+                let pos_acc = accessors.len();
+                accessors.push(serde_json::json!({"bufferView":pos_bv,"componentType":5126,"count":p.positions.len(),"type":"VEC3","min":p.bmin,"max":p.bmax}));
+
+                let nrm_off = bin.len();
+                for n in &p.normals { for c in n { bin.extend_from_slice(&c.to_le_bytes()); } }
+                let nrm_bv = bviews.len();
+                bviews.push(serde_json::json!({"buffer":0,"byteOffset":nrm_off,"byteLength":p.normals.len()*12,"target":34962}));
+                let nrm_acc = accessors.len();
+                accessors.push(serde_json::json!({"bufferView":nrm_bv,"componentType":5126,"count":p.normals.len(),"type":"VEC3"}));
+                (pos_acc, nrm_acc)
+            };
 
             let mut attrs = serde_json::json!({"POSITION": pos_acc, "NORMAL": nrm_acc});
             if let Some(skel) = mesh.skeleton.as_deref() {
@@ -1070,9 +1154,14 @@ pub fn write_scene_glb_bytes_with_lights(
                         json["doubleSided"] = serde_json::json!(true);
                     }
                     if let Some([base, rough_metal, normal]) = textured {
-                        if let Some(em) = emissive_map {
+                        if let Some((em, strength)) = emissive_map {
                             json["emissiveFactor"] = serde_json::json!([1.0, 1.0, 1.0]);
                             json["emissiveTexture"] = serde_json::json!({"index": em});
+                            if (strength - 1.0).abs() > 1e-4 {
+                                used_extensions.insert("KHR_materials_emissive_strength");
+                                json["extensions"]["KHR_materials_emissive_strength"] =
+                                    serde_json::json!({ "emissiveStrength": strength });
+                            }
                         }
                         let pbr = &mut json["pbrMetallicRoughness"];
                         pbr["baseColorFactor"] = serde_json::json!([1.0, 1.0, 1.0, mat.color[3]]);
@@ -1246,6 +1335,13 @@ pub fn write_scene_glb_bytes_with_lights(
             proto_strategies[pi] = ScenePackStrategy::Standalone;
         }
     }
+    // Quantized meshes carry their dequantisation on per-instance TRS nodes, so they never use
+    // the GPU instancing batch (whose shared attributes cannot carry it).
+    for (pi, strat) in proto_strategies.iter_mut().enumerate() {
+        if proto_quant[pi].is_some() && matches!(strat, ScenePackStrategy::GpuInstance | ScenePackStrategy::GpuInstanceSpatialCells) {
+            *strat = ScenePackStrategy::DataInstance;
+        }
+    }
 
     let mut emitted_gpu_proto = vec![false; prototypes.len()];
     for inst in &instances {
@@ -1255,7 +1351,7 @@ pub fn write_scene_glb_bytes_with_lights(
         let strat = proto_strategies[inst.proto_idx];
         match strat {
             ScenePackStrategy::Standalone | ScenePackStrategy::DataInstance => {
-                let gtrs = inst.trs.to_gltf_space(opts.yup, k);
+                let gtrs = dequant_trs(inst.trs.to_gltf_space(opts.yup, k), proto_quant[inst.proto_idx]);
                 push_child_node(
                     emit_trs_node(inst.name, mesh_idx, gtrs),
                     inst.group,

@@ -931,8 +931,11 @@ pub struct Baked {
     /// glTF layout: green = roughness, blue = metallic.
     pub rough_metal: Vec<u8>,
     pub normal: Vec<u8>,
-    /// Emissive PNG, only when a texture expression writes `glow`.
+    /// Emissive PNG, only when a texture expression writes `glow`. Its values are relative to
+    /// `emissive_strength`, so glow above 1.0 keeps its brightness.
     pub emissive: Option<Vec<u8>>,
+    /// Multiplier for the emissive map (its peak glow); `1.0` when there is no emissive map.
+    pub emissive_strength: f32,
 }
 
 pub fn has_textures(mesh: &PolyMesh) -> bool {
@@ -946,7 +949,7 @@ pub fn bake(mesh: &PolyMesh) -> Result<Option<Baked>, String> {
     let png = |img: &[u8]| crate::render::encode_png_rgb(res, res, img);
     let (base_color, rough_metal, normal) = (png(&raw.base), png(&raw.rough_metal), png(&raw.normal));
     let emissive = raw.emissive.as_deref().map(png);
-    Ok(Some(Baked { mesh: raw.mesh, base_color, rough_metal, normal, emissive }))
+    Ok(Some(Baked { mesh: raw.mesh, base_color, rough_metal, normal, emissive, emissive_strength: raw.emissive_strength }))
 }
 
 /// Uncompressed RGB atlases of a bake, `res` x `res` pixels each.
@@ -957,6 +960,7 @@ pub struct RawBake {
     pub rough_metal: Vec<u8>,
     pub normal: Vec<u8>,
     pub emissive: Option<Vec<u8>>,
+    pub emissive_strength: f32,
 }
 
 /// [`bake`] without PNG encoding.
@@ -1012,7 +1016,8 @@ pub fn bake_raw(mesh: &PolyMesh) -> Result<Option<RawBake>, String> {
     let mut base = vec![0u8; res * res * 3];
     let mut rm = vec![0u8; res * res * 3];
     let mut nm = vec![0u8; res * res * 3];
-    let mut em = vec![0u8; res * res * 3];
+    // glow is kept unclamped until the end so it can be normalised to its peak
+    let mut em = vec![0f32; res * res * 3];
     let mut filled = vec![false; res * res];
     {
         let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).clamp(1, 16);
@@ -1054,12 +1059,20 @@ pub fn bake_raw(mesh: &PolyMesh) -> Result<Option<RawBake>, String> {
         }
     }
     let mut images: Vec<&mut Vec<u8>> = vec![&mut base, &mut rm, &mut nm];
-    if glow {
-        images.push(&mut em);
-    }
+    let mut em_filled = filled.clone();
     dilate(&mut images, &mut filled, res, 4);
-    let emissive = glow.then_some(em);
-    Ok(Some(RawBake { mesh: out, res, base, rough_metal: rm, normal: nm, emissive }))
+    let (emissive, emissive_strength) = if glow {
+        dilate(&mut [&mut em], &mut em_filled, res, 4);
+        // Normalise to the peak glow and carry the peak as the emissive strength, so bright
+        // lava keeps its brightness instead of clipping at 1.0.
+        let peak = em.iter().copied().fold(0.0f32, f32::max);
+        let strength = if peak > 0.0 { peak } else { 1.0 };
+        let bytes: Vec<u8> = em.iter().map(|&v| ((v / strength).clamp(0.0, 1.0) * 255.0 + 0.5) as u8).collect();
+        (Some(bytes), strength)
+    } else {
+        (None, 1.0)
+    };
+    Ok(Some(RawBake { mesh: out, res, base, rough_metal: rm, normal: nm, emissive, emissive_strength }))
 }
 
 /// One triangle of a bake, set up in image space.
@@ -1085,7 +1098,7 @@ struct BakeBand<'a> {
     base: &'a mut [u8],
     rm: &'a mut [u8],
     nm: &'a mut [u8],
-    em: &'a mut [u8],
+    em: &'a mut [f32],
     filled: &'a mut [bool],
 }
 
@@ -1122,7 +1135,7 @@ fn shade_band(band: &mut BakeBand, tris: &[BakeTri], res: usize, glow: bool) {
                 let i = local * 3;
                 band.base[i..i + 3].copy_from_slice(&[byte(color[0]), byte(color[1]), byte(color[2])]);
                 if glow {
-                    band.em[i..i + 3].copy_from_slice(&[byte(lit[0]), byte(lit[1]), byte(lit[2])]);
+                    band.em[i..i + 3].copy_from_slice(&[lit[0].max(0.0), lit[1].max(0.0), lit[2].max(0.0)]);
                 }
                 band.rm[i..i + 3].copy_from_slice(&[255, byte(rough), byte(metal)]);
                 let ts = Vec3::new(bumped.dot(t.tangent), bumped.dot(t.bitangent), bumped.dot(n).max(0.05)).normalized();
@@ -1135,7 +1148,7 @@ fn shade_band(band: &mut BakeBand, tris: &[BakeTri], res: usize, glow: bool) {
 }
 
 /// Grow each chart outwards so filtering at its edge never picks up empty pixels.
-fn dilate(images: &mut [&mut Vec<u8>], filled: &mut [bool], res: usize, passes: usize) {
+fn dilate<T: Copy>(images: &mut [&mut Vec<T>], filled: &mut [bool], res: usize, passes: usize) {
     for _ in 0..passes {
         let before = filled.to_vec();
         for y in 0..res {

@@ -28,7 +28,7 @@ const FIRST_VAR_SLOT: usize = INPUTS.len();
 const NAMES: &[&str] = &[
     "noise", "fbm", "ridged", "turb", "cells", "cells2", "cellid", "warp", "mix", "smoothstep", "step", "clamp", "abs", "sin",
     "cos", "tan", "fract", "floor", "sqrt", "pow", "min", "max", "length", "dot", "normalize", "rgb", "vec3", "hsv", "hex",
-    "ramp", "stripes", "checker", "hexgrid", "bricks", "angle", "radius",
+    "ramp", "stripes", "checker", "hexgrid", "bricks", "hexgrid3", "bricks3", "angle", "radius",
 ];
 
 /// A value: a scalar, or a colour / vector triple.
@@ -92,6 +92,8 @@ enum Func {
     Checker,
     HexGrid,
     Bricks,
+    HexGrid3,
+    Bricks3,
     Angle,
     Radius,
 }
@@ -506,6 +508,9 @@ impl Parser {
         if matches!(func, Func::Fbm | Func::Ridged | Func::Turb | Func::Bricks) && args.len() == 1 {
             args.push(Node::Const(V::S(4.0)));
         }
+        if func == Func::Bricks3 && args.len() == 2 {
+            args.push(Node::Const(V::S(4.0)));
+        }
         Ok(Node::Call(func, args))
     }
 }
@@ -546,6 +551,8 @@ fn spec(name: &str) -> Option<(Func, usize, usize)> {
         "checker" => (Checker, 1, 1),
         "hexgrid" => (HexGrid, 1, 1),
         "bricks" => (Bricks, 1, 2),
+        "hexgrid3" => (HexGrid3, 2, 2),
+        "bricks3" => (Bricks3, 2, 3),
         _ => return None,
     })
 }
@@ -720,6 +727,30 @@ fn hex_edge(x: f64, y: f64) -> f64 {
     (2.0 * (0.5 - m)).clamp(0.0, 1.0)
 }
 
+/// Brick pattern on a plane: 1 on mortar, 0 on brick faces. `rows` bricks stack per unit of v.
+fn brick_edge(u: f64, v: f64, rows: f64) -> f64 {
+    let y = v * rows.max(0.5);
+    let offset = if (y.floor() as i64).rem_euclid(2) == 1 { 0.5 } else { 0.0 };
+    let du = (u + offset).rem_euclid(1.0);
+    let dv = y.rem_euclid(1.0);
+    if du < 0.04 || dv < 0.1 { 1.0 } else { 0.0 }
+}
+
+/// Blends a 2D pattern over the three axis projections of `q`, weighted by the normal `n`
+/// (each projection uses the axis pair from `axis_pair`), so the pattern follows the surface.
+fn triplanar(q: [f64; 3], n: [f64; 3], pattern: impl Fn(f64, f64) -> f64) -> f64 {
+    let w = [n[0].abs().powi(4), n[1].abs().powi(4), n[2].abs().powi(4)];
+    let total = w[0] + w[1] + w[2];
+    let w = if total > 1e-12 { w.map(|x| x / total) } else { [1.0 / 3.0; 3] };
+    let sum: f64 = (0..3)
+        .map(|axis| {
+            let (u, v) = axis_pair(q, axis);
+            w[axis] * pattern(u, v)
+        })
+        .sum();
+    sum.clamp(0.0, 1.0)
+}
+
 fn hsv_to_rgb(h: f64, s: f64, v: f64) -> [f64; 3] {
     let h6 = h.rem_euclid(1.0) * 6.0;
     let i = h6.floor();
@@ -818,11 +849,16 @@ fn call(f: Func, a: &[V], s: &[V], seed: u64) -> V {
         }
         Bricks => {
             let q = vec3(a[0]);
-            let y = q.y * scalar(a[1]).max(0.5);
-            let offset = if (y.floor() as i64).rem_euclid(2) == 1 { 0.5 } else { 0.0 };
-            let u = (q.x + offset).rem_euclid(1.0);
-            let v = y.rem_euclid(1.0);
-            V::S(if u < 0.04 || v < 0.1 { 1.0 } else { 0.0 })
+            V::S(brick_edge(q.x, q.y, scalar(a[1])))
+        }
+        HexGrid3 => {
+            let q = vec3(a[0]);
+            V::S(triplanar([q.x, q.y, q.z], arr(a[1]), hex_edge))
+        }
+        Bricks3 => {
+            let q = vec3(a[0]);
+            let rows = scalar(a[2]);
+            V::S(triplanar([q.x, q.y, q.z], arr(a[1]), |u, v| brick_edge(u, v, rows)))
         }
         Angle | Radius => {
             let (u, v) = axis_pair(arr(s[0]), scalar(a[0]) as usize);
@@ -899,6 +935,28 @@ mod tests {
     }
 
     #[test]
+    fn triplanar_patterns_follow_the_normal() {
+        let p = Vec3::new(0.37, -1.2, 2.9);
+        // A +z normal reads the xy projection, exactly like the flat hexgrid.
+        let flat = run("height = hexgrid(p*6)", p).height.unwrap();
+        let tri = run("height = hexgrid3(p*6, n)", p).height.unwrap();
+        assert!((flat - tri).abs() < 1e-12, "{flat} vs {tri}");
+        // A +x normal reads the yz projection: shifting x must not change the pattern.
+        let prog = compile("height = hexgrid3(p*6, n)").expect("compiles");
+        let n = Vec3::new(1.0, 0.0, 0.0);
+        let a = prog.eval(Vec3::new(0.2, 0.3, 0.4), n, 0.0, 0).height.unwrap();
+        let b = prog.eval(Vec3::new(5.2, 0.3, 0.4), n, 0.0, 0).height.unwrap();
+        assert!((a - b).abs() < 1e-12, "x shift changed a +x normal pattern: {a} vs {b}");
+        // bricks3 defaults to four rows, like bricks.
+        let two = run("height = bricks3(p*4, n)", p).height.unwrap();
+        let three = run("height = bricks3(p*4, n, 4)", p).height.unwrap();
+        assert!((two - three).abs() < 1e-12);
+        let flat_bricks = run("height = bricks(p*4, 4)", p).height.unwrap();
+        let tri_bricks = run("height = bricks3(p*4, n, 4)", p).height.unwrap();
+        assert!((flat_bricks - tri_bricks).abs() < 1e-12);
+    }
+
+    #[test]
     fn functions_stay_in_range() {
         let p = Vec3::new(0.37, -1.2, 2.9);
         for src in [
@@ -908,6 +966,8 @@ mod tests {
             "height = cells2(p*4)",
             "height = hexgrid(p*6)",
             "height = bricks(p*4, 4)",
+            "height = hexgrid3(p*6, n)",
+            "height = bricks3(p*4, n)",
             "height = stripes(p.x*6, 0.3)",
             "height = checker(p*2)",
             "height = angle(\"y\")",

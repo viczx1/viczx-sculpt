@@ -24,7 +24,7 @@ use crate::texture::preset;
 /// Species accepted by [`creature`].
 pub const SPECIES: &[&str] = &["cat", "kitten", "dog", "puppy"];
 /// Poses accepted by [`creature`].
-pub const POSES: &[&str] = &["sitting"];
+pub const POSES: &[&str] = &["sitting", "standing"];
 const CAT_COATS: &[&str] = &["orange_tabby", "grey_tabby", "black", "white", "tuxedo", "calico", "siamese"];
 const DOG_COATS: &[&str] = &["golden", "black", "brown", "dalmatian", "husky"];
 
@@ -198,10 +198,82 @@ fn cat_layout(head_k: f64, leg_k: f64) -> Layout {
 }
 
 fn dog_layout(head_k: f64, leg_k: f64) -> Layout {
-    let v = Vec3::new;
     let mut l = cat_layout(1.0, leg_k);
     l.scale_by(1.5);
-    let skull = v(0.0, 0.09, 0.47);
+    dog_head(&mut l, Vec3::new(0.0, 0.09, 0.47), head_k);
+    l
+}
+
+/// Standing cat: the body is horizontal at shoulder height with four straight legs under the
+/// shoulders (front) and hips (hind), the head held up on a short neck and the tail out behind.
+fn cat_standing(head_k: f64, leg_k: f64) -> Layout {
+    let v = Vec3::new;
+    let mut l = cat_layout(head_k, leg_k);
+    let old_skull = l.skull.0;
+    let new_skull = v(0.0, 0.14, 0.33);
+    let delta = new_skull - old_skull;
+    l.body = vec![
+        (v(0.0, -0.17, 0.2), 0.085),
+        (v(0.0, -0.08, 0.205), 0.09),
+        (v(0.0, 0.02, 0.21), 0.084),
+        (v(0.0, 0.11, 0.27), 0.05),
+    ];
+    // face parts keep their layout relative to the skull; they move with it
+    l.skull.0 = new_skull;
+    for c in &mut l.cheeks {
+        c.0 = c.0 + delta;
+    }
+    for (base, tip, _) in &mut l.ears {
+        *base = *base + delta;
+        *tip = *tip + delta;
+    }
+    for e in &mut l.eyes {
+        e.0 = e.0 + delta;
+    }
+    l.nose.0 = l.nose.0 + delta;
+    let mid = |leg_k: f64| 0.021 + (0.10 - 0.021) * leg_k;
+    let top = 0.021 + (0.19 - 0.021) * leg_k;
+    l.legs.clear();
+    l.haunches.clear();
+    l.paws.clear();
+    for sx in [-1.0, 1.0] {
+        l.legs.push(vec![
+            (v(0.05 * sx, 0.07, top), 0.029 * leg_k),
+            (v(0.052 * sx, 0.072, mid(leg_k)), 0.025 * leg_k),
+            (v(0.055 * sx, 0.075, 0.021), 0.021 * leg_k),
+        ]);
+        l.paws.push((v(0.055 * sx, 0.085, 0.02), v(0.03, 0.04, 0.02)));
+    }
+    for sx in [-1.0, 1.0] {
+        l.legs.push(vec![
+            (v(0.06 * sx, -0.15, 0.17), 0.03 * leg_k),
+            (v(0.062 * sx, -0.155, mid(leg_k)), 0.025 * leg_k),
+            (v(0.06 * sx, -0.16, 0.021), 0.021 * leg_k),
+        ]);
+        l.paws.push((v(0.06 * sx, -0.165, 0.02), v(0.03, 0.04, 0.02)));
+        l.haunches.push((v(0.06 * sx, -0.15, 0.17), v(0.05, 0.08, 0.07)));
+    }
+    l.tail = vec![
+        (v(0.0, -0.2, 0.2), 0.016),
+        (v(0.0, -0.27, 0.21), 0.014),
+        (v(0.0, -0.33, 0.24), 0.013),
+        (v(0.0, -0.36, 0.29), 0.012),
+        (v(0.0, -0.37, 0.35), 0.011),
+    ];
+    l
+}
+
+/// Standing dog: the cat standing body scaled up by 1.5 with the dog head.
+fn dog_standing(head_k: f64, leg_k: f64) -> Layout {
+    let mut l = cat_standing(1.0, leg_k);
+    l.scale_by(1.5);
+    dog_head(&mut l, Vec3::new(0.0, 0.21, 0.5), head_k);
+    l
+}
+
+/// Dog head, muzzle, floppy ears and eyes around `skull`, replacing the cat face parts.
+fn dog_head(l: &mut Layout, skull: Vec3, head_k: f64) {
+    let v = Vec3::new;
     let tip = v(0.0, skull.y + 0.158, skull.z - 0.035);
     l.skull = (skull, v(0.114 * head_k, 0.11 * head_k, 0.104 * head_k));
     l.cheeks.clear();
@@ -218,7 +290,6 @@ fn dog_layout(head_k: f64, leg_k: f64) -> Layout {
         l.eyes.push((v(0.047 * sx, skull.y + 0.102, skull.z + 0.03), 0.02));
     }
     l.nose = (tip, 0.033);
-    l
 }
 
 /// Convert forward-is-+y anatomy into the engine frame at scale `s` (forward becomes -Y).
@@ -454,7 +525,13 @@ pub fn creature(c: &CreatureSpec<'_>, op_id: u32) -> Result<PolyMesh, String> {
         return Err(format!("creature: unknown coat '{coat}' for {}; valid: {}", sp.name(), sp.coats().join(", ")));
     }
     let s = c.size * sp.scale();
-    let lay = if sp.is_dog() { dog_layout(sp.head_k(), sp.leg_k()) } else { cat_layout(sp.head_k(), sp.leg_k()) };
+    let standing = c.pose == "standing";
+    let lay = match (sp.is_dog(), standing) {
+        (true, true) => dog_standing(sp.head_k(), sp.leg_k()),
+        (true, false) => dog_layout(sp.head_k(), sp.leg_k()),
+        (false, true) => cat_standing(sp.head_k(), sp.leg_k()),
+        (false, false) => cat_layout(sp.head_k(), sp.leg_k()),
+    };
     let w = |p: Vec3| world(p, s);
 
     // soft body: spheres and chains that blend melts into one skin
@@ -571,6 +648,39 @@ fn is_face_material(name: &str) -> bool {
     ["_eye", "_pupil", "_glint", "_nose"].iter().any(|s| name.ends_with(s))
 }
 
+/// Connected groups of face-material faces (an eye with its pupil and glint, the nose) as
+/// `(centre, radius)`: the centroid of the group's vertices and their largest distance from it.
+fn face_clusters(mesh: &PolyMesh, is_face: &dyn Fn(usize) -> bool) -> Vec<(Vec3, f64)> {
+    let faces: Vec<usize> = (0..mesh.faces.len()).filter(|&fi| is_face(fi)).collect();
+    let mut seen = vec![false; faces.len()];
+    let mut out = Vec::new();
+    for start in 0..faces.len() {
+        if seen[start] {
+            continue;
+        }
+        seen[start] = true;
+        let mut stack = vec![start];
+        let mut verts: Vec<usize> = Vec::new();
+        while let Some(k) = stack.pop() {
+            let fv = &mesh.faces[faces[k]].verts;
+            verts.extend(fv.iter().copied());
+            for other in 0..faces.len() {
+                if !seen[other] && mesh.faces[faces[other]].verts.iter().any(|v| fv.contains(v)) {
+                    seen[other] = true;
+                    stack.push(other);
+                }
+            }
+        }
+        verts.sort_unstable();
+        verts.dedup();
+        let count = verts.len().max(1) as f64;
+        let centre = verts.iter().fold(Vec3::ZERO, |acc, &v| acc + mesh.verts[v]) * (1.0 / count);
+        let radius = verts.iter().map(|&v| (mesh.verts[v] - centre).len()).fold(0.0, f64::max);
+        out.push((centre, radius));
+    }
+    out
+}
+
 /// Scatter `count` thin tufts over the surface of `mesh`, area-weighted, lying backwards and
 /// down along the skin and lifted a little. Tufts take the colour of the skin they grow from and
 /// avoid the face (materials ending in eye, pupil, glint or nose) and the `exclude` spheres. The
@@ -586,12 +696,9 @@ pub fn fur(mesh: &PolyMesh, length: f64, count: usize, seed: u64, exclude: &[(Ve
         let id = mesh.faces[fi].mat_id as usize;
         mesh.materials.get(id).is_some_and(|m| is_face_material(&m.name))
     };
+    // Keep off each eye (with its pupil and glint) and the nose: 2.2 radii of the face part.
     let mut avoid: Vec<(Vec3, f64)> = exclude.to_vec();
-    for (fi, face) in mesh.faces.iter().enumerate() {
-        if is_face(fi) {
-            avoid.extend(face.verts.iter().map(|&vi| (mesh.verts[vi], 0.025 * length / 0.016)));
-        }
-    }
+    avoid.extend(face_clusters(mesh, &is_face).into_iter().map(|(c, r)| (c, 2.2 * r)));
     // triangles that may carry tufts, with cumulative area for area-weighted sampling
     let mut tris: Vec<(usize, [Vec3; 3])> = Vec::new();
     let mut cum: Vec<f64> = Vec::new();
@@ -620,7 +727,26 @@ pub fn fur(mesh: &PolyMesh, length: f64, count: usize, seed: u64, exclude: &[(Ve
     let spacing = 0.45 * length;
     let cell = |p: Vec3| ((p.x / spacing).floor() as i64, (p.y / spacing).floor() as i64, (p.z / spacing).floor() as i64);
     let mut grid: HashMap<(i64, i64, i64), Vec<Vec3>> = HashMap::new();
-    out.materials = mesh.materials.clone();
+    // Each skin material gets a lighter twin for the upper blade of a tuft.
+    // A bare skin (no materials) still gets a fur material, so its tips can be lighter too.
+    let skin_materials = if mesh.materials.is_empty() {
+        vec![Material { name: "fur".into(), ..Material::default() }]
+    } else {
+        mesh.materials.clone()
+    };
+    out.materials = skin_materials.clone();
+    let mut tip_of: Vec<u16> = Vec::with_capacity(skin_materials.len());
+    for m in &skin_materials {
+        tip_of.push(out.materials.len() as u16);
+        let mut tip = m.clone();
+        tip.name = format!("{}_tip", m.name);
+        for c in &mut tip.color[..3] {
+            *c += (1.0 - *c) * 0.25;
+        }
+        out.materials.push(tip);
+    }
+    // Shading normal of each tuft vertex: the skin normal, so tufts light like the surface.
+    let mut shading: Vec<(usize, Vec3)> = Vec::new();
     let back_down = Vec3::new(0.0, 1.0, -1.0).normalized();
     let mut accepted = 0usize;
     let mut attempts = 0usize;
@@ -649,7 +775,6 @@ pub fn fur(mesh: &PolyMesh, length: f64, count: usize, seed: u64, exclude: &[(Ve
         if crowded {
             continue;
         }
-        grid.entry(key).or_default().push(root);
         let mut t = back_down - n * back_down.dot(n);
         if t.len_sq() < 1e-10 {
             t = Vec3::new(1.0, 0.0, 0.0) - n * n.x;
@@ -659,17 +784,30 @@ pub fn fur(mesh: &PolyMesh, length: f64, count: usize, seed: u64, exclude: &[(Ve
         let len = length * (0.6 + 0.8 * rng.next_f64());
         let side = dir.cross(n).normalized();
         let width = length * 0.1 * (0.7 + 0.6 * rng.next_f64());
-        // a bent blade: root edge A-B, a lifted middle M and the tip T, as two triangles on the shared edge M-T
+        // A tuft whose tip would end inside an excluded zone is dropped too, not only one rooted there.
+        let tip_pos = root + dir * len;
+        if avoid.iter().any(|&(q, r)| (tip_pos - q).len() < r) {
+            continue;
+        }
+        grid.entry(key).or_default().push(root);
+        // a bent blade: root edge A-B, a lifted middle M and the tip T. The root triangle A-B-M takes
+        // the skin colour; the upper two triangles on the shared edge M-T take the lighter tip colour.
         let va = out.add_vert(root + side * (width * 0.5));
         let vb = out.add_vert(root - side * (width * 0.5));
         let vm = out.add_vert(root + dir * (len * 0.5) + n * (len * 0.2));
         let vt = out.add_vert(root + dir * len);
         let mat = mesh.faces[fi].mat_id;
-        for verts in [[va, vm, vt], [vb, vt, vm]] {
+        let tip_mat = tip_of.get(mat as usize).copied().unwrap_or(mat);
+        for (verts, m) in [([va, vb, vm], mat), ([va, vm, vt], tip_mat), ([vb, vt, vm], tip_mat)] {
             let id = out.add_face(SmallVec::<[usize; 4]>::from_slice(&verts), op_id, None);
-            out.faces[id].mat_id = mat;
+            out.faces[id].mat_id = m;
         }
+        shading.extend([va, vb, vm, vt].map(|v| (v, n)));
         accepted += 1;
+    }
+    out.shading_normals = vec![None; out.verts.len()];
+    for (v, nn) in shading {
+        out.shading_normals[v] = Some(nn);
     }
     if accepted * 10 < count * 9 {
         return Err(format!(

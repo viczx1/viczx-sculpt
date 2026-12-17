@@ -68,6 +68,7 @@ fn print_help() {
            --json                Emit machine-readable JSON observation to stdout\n\
            --pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n\
            --smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\
+           --glb-quantize        Scene .glb with int16 positions and int8 normals (KHR_mesh_quantization), about half the vertex data\n\
            --turntable N         Write N PNGs <stem>_000.png .. orbiting Z at 25 deg elevation (needs --render/--out PNG)\n\
            --max-faces N         Max faces per part and per imported mesh (default: 200000; env VICZX_SCULPT_MAX_FACES)\n\
            --max-import-mb N     Max import file size in MB (default: 32; env VICZX_SCULPT_MAX_IMPORT_MB)\n\
@@ -519,6 +520,10 @@ fn main() {
                 export_settings.smooth_deg = Some(deg.min(180.0));
                 i += 2;
             }
+            "--glb-quantize" => {
+                export_settings.glb_quantize = true;
+                i += 1;
+            }
             arg if arg.starts_with('-') && arg != "-" => {
                 eprintln!("ERR: unknown flag '{arg}'. Run `viczx-sculpt --help`.");
                 process::exit(2);
@@ -602,6 +607,11 @@ fn main() {
         Ok(obs) => {
             let total_objs = scene.part_names().len() + scene.total_instance_count();
             let wrote_any = out_path.is_some() || render_path.is_some() || draw_path.is_some();
+            if wrote_any {
+                for msg in hidden_part_warnings(&src, export_scene, scene.part_names().len()) {
+                    eprintln!("WARN: {msg}");
+                }
+            }
             if !export_scene && wrote_any && total_objs > 1 {
                 let last = scene.last_part_name().unwrap_or("last");
                 eprintln!(
@@ -729,6 +739,47 @@ fn main() {
 
 /// Parse a positive integer limit flag/env value or exit with a usage error.
 /// `paint <model.glb|obj|stl> <script> [--out f] [--render f.png] [--view v] [--size n] [...]`
+/// Leading identifier of a script line, when it starts with `_` (a hidden helper name).
+fn underscore_ident(line: &str) -> Option<&str> {
+    let end = line.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(line.len());
+    let ident = &line[..end];
+    (ident.len() > 1 && ident.starts_with('_')).then_some(ident)
+}
+
+/// Warnings for underscore parts that cannot be exported. Names starting with `_` are helpers and
+/// never reach the scene. Warns about every `_name = ...` when a `--scene` export finds no visible
+/// part, and about the script's last statement when it is an underscore part.
+fn hidden_part_warnings(src: &str, export_scene: bool, visible_parts: usize) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for line in src.lines().map(str::trim) {
+        if let Some(ident) = underscore_ident(line) {
+            let rest = line[ident.len()..].trim_start();
+            let assigns = rest.starts_with('=') && !rest.starts_with("==");
+            if assigns && !names.iter().any(|n| n == ident) {
+                names.push(ident.to_string());
+            }
+        }
+    }
+    let mut warnings: Vec<String> = Vec::new();
+    let last = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).last();
+    let last_hidden = last.and_then(underscore_ident).map(str::to_string);
+    let mut hidden: Vec<String> = Vec::new();
+    if export_scene && visible_parts == 0 {
+        hidden.extend(names.iter().cloned());
+    }
+    if let Some(name) = last_hidden {
+        if !hidden.contains(&name) {
+            hidden.push(name);
+        }
+    }
+    for name in hidden {
+        warnings.push(format!(
+            "'{name}' is hidden because its name starts with '_' (helpers are not exported); rename it to export it"
+        ));
+    }
+    warnings
+}
+
 /// becomes `eval --scene <tmp script> ...`, where the temporary script first loads the model
 /// (glTF node names become part names; a single-part glTF is also `model`) and then runs the
 /// user's lines, which are normally `model = model | paint(...) | layer(...)`.
@@ -858,5 +909,29 @@ fn require_extension(flag: &str, path: &Path, ext: &str) {
     if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)) {
         eprintln!("ERR: {flag} expects a .{ext} path (got '{}')", path.display());
         process::exit(2);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn warns_when_the_last_statement_is_a_hidden_part() {
+        let w = hidden_part_warnings("box1 = box(1,1,1)\n_pot = cyl(1,1)", true, 1);
+        assert_eq!(w.len(), 1);
+        assert!(w[0].starts_with("'_pot' is hidden because its name starts with '_'"), "{w:?}");
+    }
+
+    #[test]
+    fn warns_for_every_helper_when_no_part_is_visible() {
+        let w = hidden_part_warnings("_pot = cyl(1,1)\n_lid = box(1,1,1)\n_lid", true, 0);
+        assert_eq!(w.len(), 2, "{w:?}");
+    }
+
+    #[test]
+    fn silent_when_a_visible_part_exists_and_the_last_statement_is_visible() {
+        let w = hidden_part_warnings("_tmp = box(1,1,1)\nbase = _tmp | mat(\"x\")", true, 1);
+        assert!(w.is_empty(), "{w:?}");
     }
 }

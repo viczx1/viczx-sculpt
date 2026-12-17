@@ -1,7 +1,7 @@
 # Four textures written as expressions, one per sphere: polished marble, reptile scales,
 # chipped red paint over rusty steel, and glowing lava cracks.
 marble = "v = fbm(p*3, 5); veins = pow(1 - abs(sin((p.x + 3*v)*4)), 3); color = mix(rgb(0.92,0.91,0.88), rgb(0.25,0.28,0.35), veins); rough = 0.15 + 0.2*v; height = veins*0.002"
-scales = "s = hexgrid(p*7); tone = fbm(p*4, 3); color = mix(hex('#3d5a2a'), hex('#8fa860'), tone) * (0.55 + 0.45*s); rough = 0.45; height = smoothstep(0, 0.4, s)*0.01"
+scales = "s = hexgrid3(p*7, n); tone = fbm(p*4, 3); color = mix(hex('#3d5a2a'), hex('#8fa860'), tone) * (0.55 + 0.45*s); rough = 0.45; height = smoothstep(0, 0.4, s)*0.01"
 chipped = "c = smoothstep(0.56, 0.58, fbm(p*10, 5) + 0.15*fbm(p*30, 2)); rust = fbm(p*5, 4); steel = mix(rgb(0.45,0.22,0.1), rgb(0.62,0.4,0.22), rust); red = mix(rgb(0.7,0.08,0.06), rgb(0.5,0.04,0.03), fbm(p*12, 3)); color = mix(red, steel, c); metal = c; rough = mix(0.35, 0.8, c); height = c*0.003"
 lava = "k = cells2(p*4 + fbm(p*2, 3)*0.6); crack = 1 - smoothstep(0, 0.12, k); color = mix(rgb(0.12,0.1,0.09), rgb(0.22,0.18,0.16), cellid(p*4)); glow = crack*rgb(1, 0.45, 0.08)*2.5; rough = 0.85; height = (1 - crack)*0.004"
 marble_ball = sphere(0.6, segs=64, at=(-1.8, 0, 0)) | paint(expr=marble)
