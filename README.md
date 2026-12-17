@@ -1,5 +1,10 @@
 # viczx-sculpt: text-to-3D modelling engine for AI agents
 
+[![CI](https://github.com/viczx1/viczx-sculpt/actions/workflows/ci.yml/badge.svg)](https://github.com/viczx1/viczx-sculpt/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/viczx1/viczx-sculpt)](https://github.com/viczx1/viczx-sculpt/releases)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+[![Good first issues](https://img.shields.io/github/issues/viczx1/viczx-sculpt/good%20first%20issue?label=good%20first%20issues)](https://github.com/viczx1/viczx-sculpt/issues?q=is%3Aopen+label%3A%22good+first+issue%22)
+
 **Write a few lines of text, get a real 3D model.** viczx-sculpt is a small (about 4 MB) open-source 3D modelling
 engine, written in Rust, built for AI agents (it ships an MCP server) and for people who would rather describe a
 model than drag vertices. It makes smooth organic shapes, generates PBR textures from code or projected photos,
@@ -95,6 +100,9 @@ cargo build --release
 
 The programs land in `target/release/`: `viczx-sculpt` (command line) and `viczx-sculpt-mcp` (for AI agents).
 
+Or install straight from the repository: `cargo install --git https://github.com/viczx1/viczx-sculpt viczx-sculpt-cli viczx-sculpt-mcp`.
+On macOS, build from source for now; Mac downloads are coming.
+
 ## Use it from an AI agent
 
 viczx-sculpt ships an [MCP](https://modelcontextprotocol.io) server, so Claude Code, Cursor, Codex and other
@@ -162,6 +170,12 @@ The full change list is in [NOTICE.md](NOTICE.md).
 - `viczx-sculpt spec`, plus `--topic deform|curves|uv|remesh|scene`: the language reference.
 - [`AGENTS.md`](AGENTS.md): agent setup in more depth.
 - [`docs/`](docs): reference guides inherited from Sculta. [`docs/sculta-upstream-readme.md`](docs/sculta-upstream-readme.md) is Sculta's own README, including its benchmarks, which were measured on Sculta and not repeated here.
+
+## Contributing
+
+Code, example models, recipes and "this doesn't look like the thing" reports are all welcome. Start with
+[CONTRIBUTING.md](CONTRIBUTING.md) and the [good first issues](https://github.com/viczx1/viczx-sculpt/issues?q=is%3Aopen+label%3A%22good+first+issue%22).
+Security problems: see [SECURITY.md](SECURITY.md).
 
 ## License and credits
 

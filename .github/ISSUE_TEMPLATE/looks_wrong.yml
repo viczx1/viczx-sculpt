@@ -1,0 +1,39 @@
+name: "Doesn't look like the thing"
+description: You (or an AI agent) asked for something and the model doesn't look right
+labels: [looks-wrong]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        These reports are how viczx-sculpt gets better at "make it look like a real ___". Thank you!
+  - type: input
+    id: asked
+    attributes:
+      label: What was asked for
+      placeholder: "a sitting cat", "a reusable water bottle", "a Hampi temple"
+    validations:
+      required: true
+  - type: textarea
+    id: script
+    attributes:
+      label: The script that was produced
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: picture
+    attributes:
+      label: Render
+      description: Drag in the PNG from --render (and a photo or reference of the real thing if you have one).
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What looks wrong
+      placeholder: no face, stacked shapes, wrong proportions, flat texture...
+  - type: input
+    id: agent
+    attributes:
+      label: Who wrote the script
+      placeholder: "me", "Claude Sonnet via MCP", "Codex"...

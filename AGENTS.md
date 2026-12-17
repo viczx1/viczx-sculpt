@@ -1,6 +1,6 @@
 # Using viczx-sculpt with AI Agents
 
-viczx-sculpt is a ~1.7 MB native (~0.8 MB WASM) pure-Rust headless 3D polyhedral modeling engine built so any LLM or coding agent can create, inspect, and export watertight 3D models in milliseconds with minimal token overhead.
+viczx-sculpt is a small (~5 MB) pure-Rust text-to-3D modelling engine built so any LLM or coding agent can create, texture, inspect and export watertight 3D models in milliseconds with minimal token overhead.
 
 ---
 
@@ -8,18 +8,17 @@ viczx-sculpt is a ~1.7 MB native (~0.8 MB WASM) pure-Rust headless 3D polyhedral
 
 `viczx-sculpt-mcp` is a stateful stdio JSON-RPC 2.0 server with **4 tools** totaling **~1,000 `o200k` tokens** (including the compact `viczx-sculpt-Pipe` syntax spec and advertised topic ops), with full Native ↔ WASM parity, automatic zero-token-when-clean lint on `eval`, and optional `--log <path>` / `VICZX_SCULPT_MCP_LOG` JSONL session journaling.
 
-Build the binary once:
+Download it from [Releases](https://github.com/viczx1/viczx-sculpt/releases) (Windows, Linux) or build it once (any platform):
 ```bash
 cargo build --release
 ```
 
-Add to your MCP client config (Claude Code, Cursor, Codex, Antigravity, etc.) — either zero-install via npm (`viczx-sculpt-3d`) or pointing directly at the compiled native binary:
+Add it to your MCP client config (Claude Code, Cursor, Codex, Antigravity, etc.), pointing at the binary:
 ```json
 {
   "mcpServers": {
     "viczx-sculpt": {
-      "command": "npx",
-      "args": ["-y", "-p", "viczx-sculpt-3d", "viczx-sculpt-mcp"]
+      "command": "/absolute/path/to/viczx-sculpt-mcp"
     }
   }
 }

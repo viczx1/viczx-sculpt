@@ -9,18 +9,17 @@ viczx-sculpt is a lightweight pure-Rust headless 3D modeling engine (~1.7 MB nat
 
 ## Cross-engine goal planner
 
-For a standalone CAD operation, use viczx-sculpt directly or define a viczx-sculpt product. For cross-engine work, request named outputs through `achieve`; a render can consume the viczx-sculpt mesh directly. [Goal planner guide](https://github.com/wrong-nebula/sculta/blob/main/examples/goal-planner/README.md)
+For a standalone CAD operation, use viczx-sculpt directly or define a viczx-sculpt product. For cross-engine work, request named outputs through `achieve`; a render can consume the viczx-sculpt mesh directly. [Goal planner guide](examples/goal-planner/README.md)
 
 ## 1. Choose Your Interface
 
 ### Option A — MCP Server (preferred for iterative modeling)
-Connect `viczx-sculpt-mcp` (native binary) or `npx -y -p viczx-sculpt-3d viczx-sculpt-mcp` (zero-install WASM via npm):
+Connect the `viczx-sculpt-mcp` binary (from the [Releases](https://github.com/viczx1/viczx-sculpt/releases) download or `cargo build --release`):
 ```json
 {
   "mcpServers": {
     "viczx-sculpt": {
-      "command": "npx",
-      "args": ["-y", "-p", "viczx-sculpt-3d", "viczx-sculpt-mcp"]
+      "command": "/absolute/path/to/viczx-sculpt-mcp"
     }
   }
 }
@@ -32,7 +31,7 @@ Exposed tools (4 tools, 900 `o200k` tokens total, Native = WASM parity; optional
 - `export` — Export to `.glb`, `.step`, `.3mf`, `.stl`, `.obj`, `.svg`, `.png` (~2.8 ms studio render), or `.blend` (via local Blender bridge); supports `paths: [...]` batching, `scene: true` multi-part export/render, and `view: "quad|front|back|right|left|top|iso"`.
 
 ### Option B — CLI (single-shot Unix pipes)
-Use either the compiled native binary (`viczx-sculpt`) or the cross-platform npm CLI (`npx -y viczx-sculpt-3d`):
+Use the `viczx-sculpt` binary:
 ```bash
 viczx-sculpt spec                                       # Print ~485-token core language reference
 viczx-sculpt spec --topic deform                        # Load advanced topic: deform | curves | uv | remesh | scene

@@ -1,0 +1,17 @@
+name: Feature request
+description: A new operation, shape, material, export format or workflow
+labels: [enhancement]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What you're trying to make or do
+      description: Describe the result you want; a picture or reference helps a lot.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Idea for how it could work
+      description: Optional. A sketch of the script syntax you'd like to write is perfect.
+      render: text

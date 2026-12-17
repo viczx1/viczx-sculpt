@@ -1,36 +1,62 @@
 # Contributing to viczx-sculpt
 
-Contributions are very welcome! Check [`ROADMAP.md`](ROADMAP.md) or the blueprints in [`contribute/`](contribute/README.md) to see what's planned.
+Thanks for helping! viczx-sculpt grows through two kinds of contribution, and both count equally:
 
-*(If you're an AI agent, see [`AGENTS.md`](AGENTS.md) and [`SKILL.md`](SKILL.md).)*
+- **Code:** new operations, shapes, materials, export formats, fixes and speed-ups.
+- **Models and reports:** example scripts in `examples/`, recipes for `SKILL.md`, and
+  ["doesn't look like the thing"](https://github.com/viczx1/viczx-sculpt/issues/new?template=looks_wrong.yml)
+  reports. These are how the engine learns to make a cat look like a cat.
 
-## Build & Test
+New here? Look for issues labelled
+[`good first issue`](https://github.com/viczx1/viczx-sculpt/issues?q=is%3Aopen+label%3A%22good+first+issue%22).
+Comment on one to claim it, and ask anything: there are no silly questions.
+
+Writing your patch with an AI agent (Claude Code, Codex, Cursor...) is welcome. Point it at [`AGENTS.md`](AGENTS.md)
+and [`SKILL.md`](SKILL.md), and please review and test what it writes before you open the pull request.
+
+## Build and test
+
+You need [Rust](https://rustup.rs) (stable). Then:
 
 ```bash
-cargo test                # core unit, integration & fuzz-invariant tests
-cargo build --release     # native CLI + MCP binaries
-npm run build:wasm && npm test   # WASM bundle + npm smoke tests
+cargo build --release          # the viczx-sculpt and viczx-sculpt-mcp programs, in target/release/
+cargo test --release           # core, language, CLI and MCP tests
+cargo clippy --workspace --all-targets --all-features -- -D warnings   # CI fails on any warning
 ```
 
-Optional crates (excluded from `default-members`): `cargo build --release -p viczx-sculpt-server`.
+The optional add-ons (3D printing, CAD, HTTP server) are not built by default:
+`cargo test --release -p viczx-sculpt-print -p viczx-sculpt-cad -p viczx-sculpt-server`.
 
-## Repo Layout
+To try a script: `target/release/viczx-sculpt eval --scene --render out.png --view quad examples/creature.sculta`,
+then look at `out.png`.
 
-- `crates/viczx-sculpt-core` — mesh kernel, booleans, ops, UVs, spatial queries, preview renderer, import/export
-- `crates/viczx-sculpt-lang` — `viczx-sculpt-Pipe` DSL, parser, evaluator, GBNF grammar
-- `crates/viczx-sculpt-cli` / `viczx-sculpt-mcp` / `viczx-sculpt-wasm` — CLI, stdio MCP server, and `viczx-sculpt` WASM package
-- `crates/viczx-sculpt-server` — opt-in headless HTTP worker
-- `contribute/` — blueprints and notes for upcoming features and addons
+## Where things live
 
-## Four Rules to Keep in Mind
+- `crates/viczx-sculpt-core`: the geometry engine: meshes, booleans, blending (`blend.rs`), creatures
+  (`creature.rs`), shaping (`shaping.rs`), textures (`texture.rs`, `texexpr.rs`), materials (`materials.rs`), rigging
+  (`rig.rs`), the preview renderer and the importers and exporters.
+- `crates/viczx-sculpt-lang`: the script language: parser and evaluator (`pipeline.rs`) and the `spec` text (`lib.rs`).
+- `crates/viczx-sculpt-cli`, `crates/viczx-sculpt-mcp`, `crates/viczx-sculpt-wasm`: the command line, the MCP server for
+  AI agents, and the WebAssembly build.
+- `crates/viczx-sculpt-print`, `crates/viczx-sculpt-cad`, `crates/viczx-sculpt-server`: optional add-ons.
+- `examples/`: runnable scripts, each one a showcase and a test.
 
-1. **Keep core tiny:** Core `viczx-sculpt` stays ~1.7–1.8 MB native / ~0.8 MB WASM (pure Rust, minimal deps).
-2. **Keep MCP compact:** Core `viczx-sculpt-mcp` stays under **800 `o200k` tokens** (currently 723).
-3. **Strict watertightness by default:** `--strict` must reject non-manifold, open-boundary, inverted-winding, `NaN`, or zero-volume results and roll back cleanly.
-4. **Domain pipelines live in opt-in crates:** Big domain workflows (3D printing, UE5, etc.) go in their own workspace crate excluded from `default-members` (`0` bytes / `0` tokens added to core). Rigging, animation, map baking, and full PBR/EEVEE-class rendering are separate companion apps, not part of core viczx-sculpt.
+Adding a script function or operation: the pattern is the same everywhere in `pipeline.rs` (a primitive is a match arm
+in `eval_call_inner`; a `| op()` is an arm in `apply_pipe_op_inner`, plus entries in the argument tables). Add one line
+to the `spec` text in `crates/viczx-sculpt-lang/src/lib.rs`, a test, and if it's something agents should use, a short
+recipe in `SKILL.md` (the npm test runs every recipe there).
 
-## Sending Changes
+## Rules that keep the project healthy
 
-- **Bug fix or small improvement?** Just open a PR with a test covering the change.
-- **Big new feature, op, or addon crate?** Open a quick GitHub Issue first so we agree on the shape before you spend time building it.
-- License: `GPL-3.0-or-later` ([`LICENSE`](LICENSE)).
+1. **Watertight by default.** Strict mode must reject open, non-manifold, inside-out or NaN results and roll back.
+   Single-sided surfaces are the explicit exception (`plane()`, `sheet(t=0)`).
+2. **Small and dependency-light.** The core is pure Rust with few dependencies. Ask in an issue before adding one.
+3. **Looks are tested by eye.** A change that affects how models look needs before/after renders in the pull request.
+4. **Deterministic.** The same script gives byte-identical output; randomness comes from seeds.
+
+## Sending a change
+
+- **Small fix or improvement:** open a pull request with a test.
+- **Bigger feature:** open an issue first so we agree on the shape, especially the script syntax, before you build it.
+- By contributing you agree your work is licensed under `GPL-3.0-or-later` ([`LICENSE`](LICENSE)), like the rest of
+  the project. Please follow the [code of conduct](CODE_OF_CONDUCT.md).
