@@ -2034,11 +2034,15 @@ impl Scene {
         });
 
         let mut contacts = Vec::new();
+        let mut intersecting: Vec<(usize, usize)> = Vec::new();
         for (ia, ib) in candidate_pairs {
             let a = &entries[ia];
             let b = &entries[ib];
             let (kind, dist) =
                 classify_contact(a.mesh(), b.mesh(), opts.grazing_ratio, opts.contact_tolerance);
+            if kind == ContactKind::Intersecting {
+                intersecting.push((ia, ib));
+            }
             if kind != ContactKind::Disjoint || opts.report_disjoint {
                 contacts.push(PartContact {
                     a: a.name.into(),
@@ -2065,6 +2069,17 @@ impl Scene {
                 ContactKind::FlushContact | ContactKind::Disjoint => {}
             }
         }
+        // self-critique hints (blockout, floating, buried, faceless, ...): advisory, allow()-able
+        let hint_items: Vec<crate::critique::HintItem<'_>> = entries
+            .iter()
+            .map(|e| crate::critique::HintItem {
+                name: e.name,
+                mesh: e.mesh(),
+                bmin: e.bounds.min,
+                bmax: e.bounds.max,
+            })
+            .collect();
+        crate::critique::scene_hints(&hint_items, &intersecting, &mut findings);
         if incomplete {
             findings.push(LintFinding {
                 severity: LintSeverity::Warn,
@@ -2089,7 +2104,7 @@ impl Scene {
 }
 
 /// Lint codes each `allow(kind, ...)` kind excuses.
-pub const ALLOW_KINDS: &str = "overlap, gap, thin, shells, all";
+pub const ALLOW_KINDS: &str = "overlap, gap, thin, shells, blockout, untextured, floating, sinking, faceless, tiny, all";
 
 fn allowance_codes(kind: &str) -> &'static [&'static str] {
     match kind {
@@ -2097,6 +2112,12 @@ fn allowance_codes(kind: &str) -> &'static [&'static str] {
         "gap" => &["GRAZING_GAP"],
         "thin" => &["THIN_WALL", "EXTREME_ASPECT"],
         "shells" => &["FLOATING_SHELL"],
+        "blockout" => &["BLOCKOUT"],
+        "untextured" => &["UNTEXTURED"],
+        "floating" => &["FLOATING"],
+        "sinking" => &["SINKING"],
+        "faceless" => &["FACELESS"],
+        "tiny" => &["TINY"],
         _ => &[],
     }
 }
