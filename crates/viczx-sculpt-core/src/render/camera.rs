@@ -75,6 +75,18 @@ impl Frame {
         (p - self.eye).dot(self.axes.fwd)
     }
 
+    /// World-space `(origin, direction)` of the ray through pixel coordinate `(x, y)`.
+    /// Perspective rays start at the eye; orthographic rays start on the image plane.
+    pub fn pixel_ray(&self, x: f64, y: f64) -> (Vec3, Vec3) {
+        let ur = (x - self.center[0]) / self.scale;
+        let uu = (self.center[1] - y) / self.scale;
+        if self.perspective {
+            (self.eye, self.axes.fwd + self.axes.right * ur + self.axes.up * uu)
+        } else {
+            (self.eye + self.axes.right * ur + self.axes.up * uu, self.axes.fwd)
+        }
+    }
+
     pub fn buffer_depth(&self, d: f64) -> f64 {
         let z = if self.perspective { -1.0 / d } else { d };
         (z - self.depth_min) / self.depth_span

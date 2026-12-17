@@ -1,4 +1,4 @@
-use viczx_sculpt_core::render::{render_camera_png_bytes, Camera};
+use viczx_sculpt_core::render::{encode_gif_loop, render_camera_png_bytes, render_camera_rgb, Camera, RgbFrame};
 use viczx_sculpt_core::{Scene, SceneError};
 use std::fs;
 use std::path::Path;
@@ -19,6 +19,7 @@ pub fn render(scene: &Scene, all: bool, path: &Path, png: &Path) -> Result<(), S
 }
 
 /// Write `frames` square PNGs (`<stem>_000.png` ..) orbiting the model about Z at a fixed 25 degree elevation.
+/// A `.gif` target instead receives one looping animated GIF with all frames.
 pub fn turntable(scene: &Scene, all: bool, png: &Path, frames: usize, size: usize) -> Result<(), SceneError> {
     const FOV_Y_DEG: f64 = 35.0;
     const ELEVATION_DEG: f64 = 25.0;
@@ -50,6 +51,8 @@ pub fn turntable(scene: &Scene, all: bool, png: &Path, frames: usize, size: usiz
     let el = ELEVATION_DEG.to_radians();
     let stem = png.file_stem().and_then(|s| s.to_str()).unwrap_or("turntable");
     let dir = png.parent().unwrap_or_else(|| Path::new(""));
+    let is_gif = png.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("gif"));
+    let mut gif_frames: Vec<RgbFrame> = Vec::with_capacity(if is_gif { frames } else { 0 });
     for i in 0..frames {
         let az = std::f64::consts::TAU * i as f64 / frames as f64;
         let eye = [
@@ -66,10 +69,19 @@ pub fn turntable(scene: &Scene, all: bool, png: &Path, frames: usize, size: usiz
             ortho_height: None,
             fov_y_degrees: Some(FOV_Y_DEG),
         };
+        if is_gif {
+            gif_frames.push(render_camera_rgb(&mesh, &camera).map_err(SceneError::OpFailed)?);
+            continue;
+        }
         let image = render_camera_png_bytes(&mesh, &camera).map_err(SceneError::OpFailed)?;
         let path = dir.join(format!("{stem}_{i:03}.png"));
         fs::write(&path, image)
             .map_err(|e| SceneError::OpFailed(format!("write {}: {e}", path.display())))?;
+    }
+    if is_gif {
+        // 4 cs per frame: about 25 frames per second, looping forever.
+        let bytes = encode_gif_loop(&gif_frames, 4).map_err(SceneError::OpFailed)?;
+        fs::write(png, bytes).map_err(|e| SceneError::OpFailed(format!("write {}: {e}", png.display())))?;
     }
     Ok(())
 }

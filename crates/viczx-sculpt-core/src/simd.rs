@@ -319,6 +319,7 @@ mod imp {
             Self(unsafe { _mm_loadu_ps(s.as_ptr()) })
         }
 
+        #[cfg_attr(not(test), expect(dead_code, reason = "API parity with the other SIMD backends; only tests call it on this target"))]
         #[inline]
         pub fn store_slice(self, dst: &mut [f32]) {
             assert!(
