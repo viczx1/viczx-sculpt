@@ -19,7 +19,7 @@ You are a coding agent with a shell, and the person is in this chat. viczx-sculp
 
 Ask these four questions together (some chat UIs cap multi-question prompts at four):
 
-1. **Install mode:** download a ready-made release (Windows or Linux, no toolchain needed) or build from source with Rust (any platform, including macOS)?
+1. **Install mode:** download a ready-made release (Windows, macOS, or Linux, no toolchain needed) or build from source with Rust (any platform)?
 2. **Integration:** MCP server (`viczx-sculpt-mcp` / `viczx-sculpt-mcp`), shell CLI (`viczx-sculpt` / `viczx-sculpt`), or both?
 3. **Client configuration** (if using MCP or Agent Skills): Which client should be configured — Claude Code, Cursor, Codex, Antigravity, or print the config snippet only without editing files?
 4. **Default model unit:** `mm` (recommended for 3D printing and mechanical CAD) or `m` (default for glTF / web / game engines)?
@@ -37,17 +37,18 @@ command -v cargo && cargo --version || true
 
 **Check:**
 - If `viczx-sculpt` is already installed, report its version and path and ask whether to keep it or rebuild.
-- For a **release download**, confirm the platform is Windows (x86_64) or Linux (x86_64). On macOS, use the source build.
-- For a **source build**, confirm `cargo` and `git` are installed. If Cargo is missing, offer the release download (Windows/Linux) or ask before installing Rust (`rustup`).
+- For a **release download**, confirm the platform is Windows (x86_64), macOS (Apple Silicon or Intel), or Linux (x86_64). You can also build from source on any of these platforms.
+- For a **source build**, confirm `cargo` and `git` are installed. If Cargo is missing, offer the release download or ask before installing Rust (`rustup`).
 
 ---
 
 ## 3. Install or build viczx-sculpt
 
-### Path A — Release download (Windows or Linux)
+### Path A — Release download (Windows, macOS, or Linux)
 
 Ask the person where to put it (suggest `~/tools/viczx-sculpt`). Download the archive for their platform from
-https://github.com/viczx1/viczx-sculpt/releases/latest (`viczx-sculpt-<version>-windows-x86_64.zip` or
+https://github.com/viczx1/viczx-sculpt/releases/latest (`viczx-sculpt-<version>-windows-x86_64.zip`,
+`viczx-sculpt-<version>-macos-aarch64.tar.gz`, `viczx-sculpt-<version>-macos-x86_64.tar.gz`, or
 `viczx-sculpt-<version>-linux-x86_64.tar.gz`), check it against the `.sha256` file next to it, and unpack it there.
 It contains `viczx-sculpt`, `viczx-sculpt-mcp`, `SKILL.md` and `examples/`.
 

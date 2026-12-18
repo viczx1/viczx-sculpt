@@ -102,7 +102,6 @@ cargo build --release
 The programs land in `target/release/`: `viczx-sculpt` (command line) and `viczx-sculpt-mcp` (for AI agents).
 
 Or install straight from the repository: `cargo install --git https://github.com/viczx1/viczx-sculpt viczx-sculpt-cli viczx-sculpt-mcp`.
-On macOS, build from source for now; Mac downloads are coming.
 
 ## Use it from an AI agent
 
