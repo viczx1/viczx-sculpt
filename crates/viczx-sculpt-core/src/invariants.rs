@@ -530,6 +530,9 @@ impl MeshInvariants {
 pub enum LintSeverity {
     Warn,
     Info,
+    /// Advisory self-critique hint (blockout, floating, faceless, ...): shown in `--critique`, never
+    /// counted by [`LintReport::has_warnings`].
+    Hint,
 }
 
 impl LintSeverity {
@@ -537,6 +540,7 @@ impl LintSeverity {
         match self {
             Self::Warn => "WARN",
             Self::Info => "INFO",
+            Self::Hint => "HINT",
         }
     }
 }

@@ -179,6 +179,7 @@ Layers: part | layer(preset_or_pattern,mask=MASK,opacity=1,colors=[...],scale=,r
 Expressions: paint(expr="...") or layer(expr="...") is a formula per sample: statements `name = expr` separated by ';', inputs p n x y z curv seed; outputs color rough metal height glow; see SKILL.md "Texture expressions".
 Rig: part | rig([("name",(hx,hy,hz),(tx,ty,tz),"parent"),...]) (parent "" = root; auto skin weights); part | anim("walk",fps=24,keys=[(t_s,"bone",rx,ry,rz),...]) (XYZ euler deg about bone head); part | pose([("bone",rx,ry,rz),...]) (bakes skinning into verts). Exported as glTF skin+animations.
 Modelling: never ship intersecting primitives as one object: shape the silhouette (limb/revolve/loft/sweep), then blend (organic) or add/cut+bevel (hard-surface); paint; render and compare with the request; fix.
+Critique: --critique / inspect lint print HINT lines (BLOCKOUT UNTEXTURED FLOATING SINKING FACELESS TINY) with the fix; silence a deliberate case with allow("kind","part").
 Topics (inspect): deform(solidify,deform) curves(bezier,nurbs,sweep) uv(unwrap,decimate,vcolor) remesh(remesh,bisect,load) scene(group,inst)"#;
 
 /// Compact 1-line usage signature for progressive-topic ops, attached inline on errors to save an `inspect(topic=...)` turn.

@@ -136,6 +136,8 @@ A pile of intersecting primitives is not a model. Work in this order:
 5. **Texture every visible part** with `paint(...)` (and layers for markings). A flat `mat(color=)` is for metal, plastic and glass, not fur, skin, wood or stone.
 6. **Render, look, and fix** before exporting: use `--view quad` to see front, side and top, and check the side that should face the viewer (a face must be visible). Do not report success without looking.
 
+Before you finish, run the model with `--critique` (CLI) or `inspect` with `lint: true` (MCP). Silent output means it is clean. Every `HINT` line (`BLOCKOUT`, `UNTEXTURED`, `FLOATING`, `SINKING`, `FACELESS`, `TINY`) names a part and a fix: apply it, or silence a deliberate case with `allow("<kind>", "<part>")`.
+
 ### Materials
 
 Pick the real material of the object: `material("preset", color=...)` says what the surface is made of, `paint(...)` says what pattern is on it. They combine: `paint(..., base="frosted_plastic")` keeps the painted colour and takes the preset's transmission, clearcoat and sheen. Overrides: `color=`, `roughness=`, `metallic=`, `alpha=`, `clearcoat=`, `sheen=`, `sheen_color=`, `transmission=`, `ior=`, `thickness=`, `attenuation_color=`, `attenuation_distance=`, `anisotropy=`, `specular=`, `emissive=`.
