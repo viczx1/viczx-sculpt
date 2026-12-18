@@ -221,16 +221,16 @@ fn cat_standing(head_k: f64, leg_k: f64) -> Layout {
     // face parts keep their layout relative to the skull; they move with it
     l.skull.0 = new_skull;
     for c in &mut l.cheeks {
-        c.0 = c.0 + delta;
+        c.0 += delta;
     }
     for (base, tip, _) in &mut l.ears {
-        *base = *base + delta;
-        *tip = *tip + delta;
+        *base += delta;
+        *tip += delta;
     }
     for e in &mut l.eyes {
-        e.0 = e.0 + delta;
+        e.0 += delta;
     }
-    l.nose.0 = l.nose.0 + delta;
+    l.nose.0 += delta;
     let mid = |leg_k: f64| 0.021 + (0.10 - 0.021) * leg_k;
     let top = 0.021 + (0.19 - 0.021) * leg_k;
     l.legs.clear();

@@ -1138,6 +1138,7 @@ fn render_framebuffer(
         fb.reset(width, height);
 
         for (label, cam, vp) in views {
+            #[expect(clippy::type_complexity, reason = "one destructuring of the per-view projection setup")]
             let (ssao_vp, ray, inv_d, persp_eye): ((i32, i32, i32, i32), RayFn<'_>, Vec<f64>, Option<Vec3>) =
                 if let Some(frame) = frame {
                     for (dst, &p) in proj_verts.iter_mut().zip(&mesh.verts) {
@@ -1270,9 +1271,9 @@ fn render_framebuffer(
                         }
                         let rad = lights.shade(p, Vec3::new(0.0, 0.0, 1.0), lights.view_dir(p), &ground_surface);
                         let c = light::display(rad);
-                        for k in 0..3 {
+                        for (k, ck) in c.iter().enumerate() {
                             let bg = f32::from(fb.rgb[idx * 3 + k]);
-                            fb.rgb[idx * 3 + k] = (c[k] * (1.0 - fade) + bg * fade).round() as u8;
+                            fb.rgb[idx * 3 + k] = (ck * (1.0 - fade) + bg * fade).round() as u8;
                         }
                     }
                 }

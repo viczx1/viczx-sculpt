@@ -133,7 +133,7 @@ pub(crate) fn scene_hints(items: &[HintItem<'_>], intersecting: &[(usize, usize)
         hi = hi.max(it.bmax);
     }
     let diag = (hi - lo).len();
-    if !(diag > 1e-12) {
+    if diag.is_nan() || diag <= 1e-12 {
         return;
     }
     let stats: Vec<PartStat> = items.iter().map(|it| PartStat::of(it.mesh)).collect();
@@ -425,7 +425,7 @@ fn local_sphere(mesh: &PolyMesh, vert_faces: &[Vec<usize>], fi: usize, max_radiu
     let sol = solve4(m, rhs)?;
     let c = Vec3::new(sol[0], sol[1], sol[2]);
     let r2 = sol[3] + c.dot(c);
-    if !(r2 > 1e-18) {
+    if r2.is_nan() || r2 <= 1e-18 {
         return None;
     }
     let r = r2.sqrt();
@@ -489,7 +489,7 @@ fn unit(v: Vec3) -> Option<Vec3> {
 /// Gaussian elimination with partial pivoting; `None` for a singular (for example planar) system.
 fn solve4(mut m: [[f64; 4]; 4], mut rhs: [f64; 4]) -> Option<[f64; 4]> {
     let scale = m.iter().flatten().fold(0.0_f64, |a, &x| a.max(x.abs()));
-    if !(scale > 0.0) {
+    if scale.is_nan() || scale <= 0.0 {
         return None;
     }
     for col in 0..4 {
@@ -501,8 +501,9 @@ fn solve4(mut m: [[f64; 4]; 4], mut rhs: [f64; 4]) -> Option<[f64; 4]> {
         rhs.swap(col, piv);
         for row in col + 1..4 {
             let f = m[row][col] / m[col][col];
-            for k in col..4 {
-                m[row][k] -= f * m[col][k];
+            let pivot = m[col];
+            for (k, cell) in m[row].iter_mut().enumerate().skip(col) {
+                *cell -= f * pivot[k];
             }
             rhs[row] -= f * rhs[col];
         }

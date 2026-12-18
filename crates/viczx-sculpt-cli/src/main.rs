@@ -772,7 +772,7 @@ fn hidden_part_warnings(src: &str, export_scene: bool, visible_parts: usize) -> 
         }
     }
     let mut warnings: Vec<String> = Vec::new();
-    let last = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')).last();
+    let last = src.lines().map(str::trim).rfind(|l| !l.is_empty() && !l.starts_with('#'));
     let last_hidden = last.and_then(underscore_ident).map(str::to_string);
     let mut hidden: Vec<String> = Vec::new();
     if export_scene && visible_parts == 0 {
