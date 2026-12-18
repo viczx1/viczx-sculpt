@@ -75,3 +75,7 @@ Rebuild it with `npm run build:wasm` (needs the wasm32 target) before publishing
 - `human(height, build, pose="stand"|"sit"|"t")`: a smooth base figure to refine.
 - 30 everyday recipes in `examples/recipes/`, each checked by a test.
 - A browser playground (`docs/playground/`), deployed to GitHub Pages by `.github/workflows/pages.yml`.
+
+## Changes in 0.9.1
+
+- macOS downloads (Apple Silicon and Intel): the release workflow now builds on macos-15, since GitHub no longer offers macos-14.
