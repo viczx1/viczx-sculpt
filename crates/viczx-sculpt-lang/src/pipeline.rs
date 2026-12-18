@@ -529,6 +529,9 @@ fn max_call_positional(name: &str) -> Option<usize> {
         "allow" => 3,
         "camera" => 0,
         "creature" => 1,
+        "column" | "arch" | "wall" | "roof" => 4,
+        "scatter" => 1,
+        "human" => 3,
         "light" => 1,
         "undo" => 0,
         "box" => 3,
@@ -637,7 +640,7 @@ fn check_positional_slots(n: usize, slots: &[&str], kw: &HashMap<String, Val>, c
 }
 
 const CALL_NAMES: &[&str] = &[
-    "box", "plane", "cyl", "cylinder", "prism", "cone", "frustum", "sphere", "torus", "revolve", "rings", "smooth_profile", "arc_tube", "tube", "extrude2d",
+    "box", "plane", "cyl", "cylinder", "prism", "cone", "frustum", "sphere", "torus", "revolve", "rings", "column", "arch", "wall", "roof", "scatter", "human", "smooth_profile", "arc_tube", "tube", "extrude2d",
     "pipe", "hollow_cyl", "loft", "sheet", "thread", "helix", "sweep", "text3d", "text", "gear", "creature", "load", "import", "load_scene", "load_solid", "bezier", "nurbs",
     "bspline", "clearance", "section", "features", "facts", "checkpoint", "rollback", "undo", "units", "unit", "del", "remove", "allow", "camera", "light", "group", "inst", "instance", "sqrt", "sin",
     "cos", "tan", "asin", "acos", "atan", "atan2", "abs", "deg", "rad", "floor", "ceil", "round", "min", "max", "clamp", "pow", "rand", "len", "offset2d",
@@ -716,6 +719,12 @@ fn is_builtin_name(name: &str) -> bool {
 fn allowed_call_kwargs(name: &str) -> Option<&'static [&'static str]> {
     Some(match name {
         "creature" => &["pose", "size", "coat", "colors", "seed", "tris", "rig"],
+        "column" => &["r", "h", "height", "radius", "flutes", "base"],
+        "arch" => &["w", "h", "width", "height", "depth", "d", "thick", "t"],
+        "wall" => &["w", "h", "width", "height", "t", "thick", "thickness", "openings"],
+        "roof" => &["w", "d", "h", "width", "depth", "height", "style"],
+        "scatter" => &["item", "on", "n", "seed", "align", "scale_min", "scale_max", "mask"],
+        "human" => &["height", "build", "pose"],
         "sqrt" | "sin" | "cos" | "tan" | "asin" | "acos" | "atan" | "abs" | "deg" | "rad" => &["x"],
         "atan2" => &["y", "x"],
         "offset2d" => &["points", "pts", "d", "offset"],
@@ -2755,6 +2764,80 @@ impl<'a> Parser<'a> {
                 let mut m = viczx_sculpt_core::primitives::make_cone(r0, r1, h, segs, op_id);
                 orient_along_axis(&mut m, kw.get("axis"), &ctx)?;
                 m
+            }
+            "column" | "arch" | "wall" | "roof" => match name {
+                "column" => {
+                    let r = get_num_any(0, &["r", "radius"], None)?;
+                    let h = get_num_any(1, &["h", "height"], None)?;
+                    let flutes = whole_count(get_num_any(2, &["flutes"], Some(0.0))?, &ctx)?;
+                    let base = kw.get("base").map(|v| v.as_bool(&ctx)).transpose()?.unwrap_or(true);
+                    viczx_sculpt_core::archkit::column(r, h, flutes, base, op_id).map_err(|e| format!("{ctx}: {e}"))?
+                }
+                "arch" => {
+                    let w = get_num_any(0, &["w", "width"], None)?;
+                    let h = get_num_any(1, &["h", "height"], None)?;
+                    let depth = get_num_any(2, &["depth", "d"], None)?;
+                    let thick = get_num_any(3, &["thick", "t"], None)?;
+                    viczx_sculpt_core::archkit::arch(w, h, depth, thick, op_id).map_err(|e| format!("{ctx}: {e}"))?
+                }
+                "wall" => {
+                    let w = get_num_any(0, &["w", "width"], None)?;
+                    let h = get_num_any(1, &["h", "height"], None)?;
+                    let t = get_num_any(2, &["t", "thick", "thickness"], None)?;
+                    let mut openings = Vec::new();
+                    if let Some(v) = kw.get("openings") {
+                        let Val::List(items) = v else {
+                            return Err(format!("{ctx}: openings must be a list of (x, z, w, h) tuples"));
+                        };
+                        for item in items {
+                            let Val::List(q) = item else {
+                                return Err(format!("{ctx}: each opening is (x, z, w, h)"));
+                            };
+                            if q.len() != 4 {
+                                return Err(format!("{ctx}: each opening is (x, z, w, h)"));
+                            }
+                            openings.push((q[0].as_num(&ctx)?, q[1].as_num(&ctx)?, q[2].as_num(&ctx)?, q[3].as_num(&ctx)?));
+                        }
+                    }
+                    viczx_sculpt_core::archkit::wall(w, h, t, &openings, op_id).map_err(|e| format!("{ctx}: {e}"))?
+                }
+                _ => {
+                    let w = get_num_any(0, &["w", "width"], None)?;
+                    let d = get_num_any(1, &["d", "depth"], None)?;
+                    let h = get_num_any(2, &["h", "height"], None)?;
+                    let style = match kw.get("style").or_else(|| pos.get(3)) {
+                        Some(v) => v.as_str(&ctx)?.to_string(),
+                        None => "gable".to_string(),
+                    };
+                    viczx_sculpt_core::archkit::roof(w, d, h, &style, op_id).map_err(|e| format!("{ctx}: {e}"))?
+                }
+            },
+            "scatter" => {
+                let item = pos.first().or_else(|| kw.get("item")).ok_or(format!("{ctx}: scatter needs an item part"))?.as_mesh(&ctx)?;
+                let target = kw.get("on").or_else(|| pos.get(1)).ok_or(format!("{ctx}: scatter needs on=<target part>"))?.as_mesh(&ctx)?;
+                let n = whole_count(get_num_any(usize::MAX, &["n"], Some(50.0))?, &ctx)?;
+                let seed = get_num_any(usize::MAX, &["seed"], Some(1.0))?.abs() as u64;
+                let align = kw.get("align").map(|v| v.as_bool(&ctx)).transpose()?.unwrap_or(true);
+                let lo = get_num_any(usize::MAX, &["scale_min"], Some(1.0))?;
+                let hi = get_num_any(usize::MAX, &["scale_max"], Some(lo))?;
+                let mask = match kw.get("mask") {
+                    Some(v) => v.as_str(&ctx)?.to_string(),
+                    None => "any".to_string(),
+                };
+                let o = viczx_sculpt_core::scatter::ScatterOpts { n, seed, align, scale: (lo, hi), mask: &mask };
+                viczx_sculpt_core::scatter::scatter(&item, &target, &o, op_id).map_err(|e| format!("{ctx}: {e}"))?
+            }
+            "human" => {
+                let height = get_num_any(0, &["height"], Some(1.7))?;
+                let build = match kw.get("build").or_else(|| pos.get(1)) {
+                    Some(v) => v.as_str(&ctx)?.to_string(),
+                    None => "average".to_string(),
+                };
+                let pose = match kw.get("pose").or_else(|| pos.get(2)) {
+                    Some(v) => v.as_str(&ctx)?.to_string(),
+                    None => "stand".to_string(),
+                };
+                viczx_sculpt_core::human::human(height, &build, &pose, op_id).map_err(|e| format!("{ctx}: {e}"))?
             }
             "creature" => {
                 let species = kw

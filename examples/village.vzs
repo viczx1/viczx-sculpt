@@ -1,0 +1,14 @@
+# Small village square: wall with openings, gable roof, fluted columns, round arch,
+# stairs, rocks scattered on the ground and two people.
+units("m")
+ground = box(16, 12, 0.2, z0=-0.2) | mat("grass", color=(0.36, 0.56, 0.26), roughness=0.95)
+house = wall(6, 3, 0.25, openings=[(0, 0, 1.0, 2.1), (-1.8, 1.2, 0.7, 0.7), (1.8, 1.2, 0.7, 0.7)]) | mat("plaster", color=(0.92, 0.88, 0.80), roughness=0.8) | move(0, -2, 0)
+roof_a = roof(6.4, 4.4, 1.6, style="gable") | move(0, -2, 3) | mat("tile", color=(0.62, 0.26, 0.20), roughness=0.7)
+pillar_l = column(0.22, 2.6, flutes=8) | move(-3.6, -4.6, 0) | mat("marble", color=(0.88, 0.86, 0.82), roughness=0.4)
+pillar_r = column(0.22, 2.6, flutes=8) | move(3.6, -4.6, 0) | mat("marble", color=(0.88, 0.86, 0.82), roughness=0.4)
+gate = arch(2.4, 2.8, 0.6, 0.4) | move(0, 3.5, 0) | mat("stone", color=(0.6, 0.58, 0.54), roughness=0.9)
+steps = stairs(1.6, 1.0, 0.45, 3) | move(-4.5, 1.5, 0) | mat("stone", color=(0.62, 0.6, 0.56), roughness=0.9)
+rock = sphere(0.12, segs=10) | mat("rock", color=(0.45, 0.44, 0.42), roughness=0.9)
+rocks = scatter(rock, on=ground, n=30, seed=7, mask="up", scale_min=0.6, scale_max=1.6)
+villager = human(1.75, build="average", pose="stand") | move(2.6, 1.2, 0) | mat("skin", color=(0.78, 0.6, 0.48), roughness=0.6)
+sitter = human(1.65, build="slim", pose="sit") | move(-2.6, 1.2, 0) | mat("skin", color=(0.74, 0.56, 0.44), roughness=0.6)
