@@ -52,7 +52,7 @@ fn print_help() {
                                  (default without --scene exports ONLY the last-modified part)\n\
            --out, -o FILE        Export mesh (.glb, .obj, .stl, .3mf, .step, .dxf, .blend)\n\
            --render PNG          Render studio preview PNG (combine with --scene for full assembly)\n\
-           --view VIEW           Preview angle: quad|front|back|right|left|top|iso (default: quad)\n\
+           --view VIEW           Preview angle: quad|front|back|right|left|top|iso|hero (default: quad)\n\
            --size PX             Preview PNG size in pixels (default: 512)\n\
            --camera FILE         Render one JSON camera frame (eye, target, up, width, height,\n\
                                  and ortho_height or fov_y_degrees)\n\
@@ -69,7 +69,8 @@ fn print_help() {
            --pivot MODE          glTF node origin for every part: origin|center|base (default: origin)\n\
            --smooth DEG          Default auto-smooth angle for parts that never call smooth()/flat() (0 = flat)\n\
            --glb-quantize        Scene .glb with int16 positions and int8 normals (KHR_mesh_quantization), about half the vertex data\n\
-           --turntable N         Write N PNGs <stem>_000.png .. orbiting Z at 25 deg elevation (needs --render/--out PNG)\n\
+           --turntable N         Write N PNGs <stem>_000.png .. orbiting Z at 25 deg elevation (needs --render/--out PNG; a .gif target writes one looping GIF)\n\
+           --no-ground           Do not draw the soft floor under scenes that sit at z=0\n\
            --max-faces N         Max faces per part and per imported mesh (default: 200000; env VICZX_SCULPT_MAX_FACES)\n\
            --max-import-mb N     Max import file size in MB (default: 32; env VICZX_SCULPT_MAX_IMPORT_MB)\n\
                                  Flags override the env vars.\n\
@@ -294,6 +295,7 @@ fn main() {
     let mut render_view: String = "quad".into();
     let mut camera_path = None;
     let mut turntable_count: Option<usize> = None;
+    let mut no_ground = false;
     let mut preset_option = false;
     let mut in_file: Option<String> = None;
 
@@ -368,7 +370,7 @@ fn main() {
                 bake_dir = Some(PathBuf::from(&args[i + 1]));
                 i += 2;
             }
-            "--camera" if is_render_cmd => {
+            "--camera" => {
                 camera_path = Some(PathBuf::from(args.get(i + 1).unwrap_or_else(|| {
                     eprintln!("ERR: --camera requires a JSON file");
                     process::exit(2)
@@ -502,6 +504,10 @@ fn main() {
                 viczx_sculpt_core::import::set_import_limits(Some(mb.saturating_mul(1024 * 1024)), None);
                 i += 2;
             }
+            "--no-ground" => {
+                no_ground = true;
+                i += 1;
+            }
             "--turntable" => {
                 let n = args.get(i + 1).and_then(|v| v.parse::<usize>().ok()).filter(|n| (1..=360).contains(n));
                 let Some(n) = n else {
@@ -539,6 +545,7 @@ fn main() {
         }
     }
 
+    viczx_sculpt_core::render::set_ground_enabled(!no_ground);
     if turntable_count.is_some() && render_path.is_none() {
         eprintln!("ERR: --turntable requires --render PNG (or --out PNG)");
         process::exit(2);
@@ -560,7 +567,11 @@ fn main() {
         process::exit(2);
     }
     if let Some(ref png) = render_path {
-        require_extension(if is_render_cmd { "--out" } else { "--render" }, png, "png");
+        // A turntable may also be written as one animated GIF.
+        let gif_turntable = turntable_count.is_some() && png.extension().is_some_and(|e| e.eq_ignore_ascii_case("gif"));
+        if !gif_turntable {
+            require_extension(if is_render_cmd { "--out" } else { "--render" }, png, "png");
+        }
     }
     if let Some(ref svg) = draw_path {
         require_extension(if is_draw_cmd { "--out" } else { "--draw" }, svg, "svg");
