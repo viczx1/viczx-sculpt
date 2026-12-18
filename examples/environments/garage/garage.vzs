@@ -1,0 +1,72 @@
+# Home workshop garage in the afternoon: concrete floor with oil stains, pegboard with tools,
+# a wooden workbench with a vice and drawers, a red tool chest, a bicycle, a stack of tyres,
+# shelves with paint cans and boxes, a fluorescent tube and a roll-up door edge.
+units("m")
+
+# ---------- shell ----------
+floor_slab = box(8.2, 8.2, 0.1, z0=-0.1, at=(0, 0, 0)) | paint(expr="oil = smoothstep(0.74, 0.86, fbm(vec3(p.x*1.5, p.y*1.5, 0), 4)); oil2 = smoothstep(0.8, 0.9, fbm(vec3(p.x*3 + 4, p.y*2.5, 0), 3)); color = mix(rgb(0.5,0.5,0.48), rgb(0.42,0.42,0.4), fbm(p*6, 4)); color = mix(color, rgb(0.07,0.06,0.05), max(oil, oil2)*0.55); rough = 0.8 - 0.4*oil; height = 0.0008*noise(p*60)", res=1024)
+back_wall = box(8.2, 0.2, 3.6, z0=0, at=(0, 4.0, 0)) | paint(expr="color = mix(rgb(0.86,0.85,0.8), rgb(0.72,0.72,0.69), fbm(p*4, 3)); rough = 0.9; height = 0.0005*noise(p*50)", res=512)
+left_wall = box(0.2, 8.2, 3.6, z0=0, at=(-4.0, 0, 0)) | paint(expr="color = mix(rgb(0.86,0.85,0.8), rgb(0.72,0.72,0.69), fbm(p*4, 3)); rough = 0.9", res=256)
+right_wall = box(0.2, 8.2, 3.6, z0=0, at=(4.0, 0, 0)) | paint(expr="color = mix(rgb(0.86,0.85,0.8), rgb(0.72,0.72,0.69), fbm(p*4, 3)); rough = 0.9", res=256)
+ceiling_beam = box(8.2, 0.2, 0.2, z0=3.5, at=(0, 3.5, 0)) | mat("beam", color=(0.55,0.5,0.42), roughness=0.8)
+
+# roll-up door on the front: rails and the rolled-up slats at the top
+door_rail_l = box(0.12, 0.15, 3.4, z0=0, at=(-2.5, -3.9, 0)) | mat("door_rail", color=(0.3,0.3,0.32), metallic=0.6, roughness=0.4)
+door_rail_r = box(0.12, 0.15, 3.4, z0=0, at=(2.5, -3.9, 0)) | mat("door_rail2", color=(0.3,0.3,0.32), metallic=0.6, roughness=0.4)
+door_lintel = box(5.2, 0.2, 0.3, z0=3.15, at=(0, -3.9, 0)) | mat("door_lintel", color=(0.3,0.3,0.32), metallic=0.6, roughness=0.4)
+door_slats = [box(4.9, 0.03, 0.06, z0=2.7 + 0.06*i, at=(0, -3.9, 0)) | bevel(all, 0.005) for i in range(8)] | mat("door_slat", color=(0.82,0.82,0.8), metallic=0.4, roughness=0.5)
+
+# ---------- pegboard with tools ----------
+pegboard = box(2.4, 0.04, 1.8, z0=1.0, at=(-2.0, 3.85, 0)) | paint(expr="g = fract(p.x*10); h = fract(p.z*10); hole = 1 - step(0.2, length(vec3(g - 0.5, h - 0.5, 0))); color = mix(rgb(0.78,0.6,0.38), rgb(0.12,0.1,0.08), hole); rough = 0.7", res=512)
+hammer_handle = cyl(0.018, 0.32, segs=12, z0=1.2, at=(-2.6, 3.7, 0)) | mat("hammer_grip", color=(0.6,0.38,0.2), roughness=0.7)
+hammer_head = box(0.12, 0.05, 0.05, z0=1.45, at=(-2.6, 3.7, 0)) | bevel(all, 0.005) | mat("steel_head", color=(0.5,0.5,0.52), metallic=1, roughness=0.3)
+wrench_ring = torus(0.05, 0.012, segs=20, rings=10) | rot(90, 0, 0) | move(-2.1, 3.7, 1.7) | mat("wrench", color=(0.6,0.6,0.62), metallic=1, roughness=0.25)
+wrench_handle = box(0.02, 0.02, 0.22, z0=1.5, at=(-2.1, 3.7, 0)) | bevel(all, 0.004) | mat("wrench2", color=(0.6,0.6,0.62), metallic=1, roughness=0.25)
+screw_grip = revolve([(0, 0), (0.02, 0), (0.02, 0.09), (0, 0.1)], segs=16) | move(-1.6, 3.7, 1.7) | mat("screw_grip", color=(0.85,0.2,0.1), roughness=0.5)
+screw_shaft = cyl(0.004, 0.3, segs=8, z0=1.4, at=(-1.6, 3.7, 0)) | mat("screw_shaft", color=(0.7,0.7,0.72), metallic=1, roughness=0.3)
+saw_blade = box(0.1, 0.02, 0.45, z0=1.1, at=(-1.2, 3.7, 0)) | mat("saw_blade", color=(0.7,0.7,0.72), metallic=1, roughness=0.3)
+saw_grip = box(0.12, 0.05, 0.12, z0=1.5, at=(-1.2, 3.7, 0)) | bevel(all, 0.01) | mat("saw_grip", color=(0.7,0.45,0.2), roughness=0.6)
+
+# ---------- workbench, vice and drawer cabinet ----------
+bench_top = box(2.4, 0.8, 0.07, z0=0.9, at=(-1.1, 1.45, 0)) | bevel(all, 0.01) | paint(expr="color = mix(rgb(0.55,0.37,0.2), rgb(0.42,0.27,0.14), stripes(x*2 + fbm(p*3, 2)*0.5, 0.4)); rough = 0.5; height = 0.0004*noise(p*80)", res=512)
+bench_legs = [box(0.08, 0.08, 0.9, z0=0, at=(-2.1 + 2.0*(i % 2), 1.1 + 0.7*floor(i / 2), 0)) for i in range(4)] | mat("bench_leg", color=(0.4,0.27,0.15), roughness=0.6)
+bench_stretcher = box(2.0, 0.05, 0.06, z0=0.25, at=(-1.1, 1.8, 0)) | mat("stretcher", color=(0.4,0.27,0.15), roughness=0.6)
+vice_body = box(0.26, 0.18, 0.2, z0=0.97, at=(-0.35, 1.2, 0)) | bevel(all, 0.01) | mat("vice_iron", color=(0.25,0.27,0.3), metallic=0.8, roughness=0.5)
+vice_jaw = box(0.04, 0.2, 0.24, z0=0.95, at=(-0.2, 1.2, 0)) | mat("vice_jaw", color=(0.35,0.36,0.38), metallic=0.8, roughness=0.4)
+vice_screw = cyl(0.015, 0.22, segs=12, axis="x", at=(-0.6, 1.2, 1.12)) | mat("vice_screw", color=(0.6,0.6,0.62), metallic=1, roughness=0.3)
+cabinet = box(0.5, 0.7, 0.85, z0=0, at=(-2.8, 1.45, 0)) | bevel(vertical, 0.01) | paint(expr="color = mix(rgb(0.3,0.42,0.55), rgb(0.24,0.34,0.46), fbm(p*4, 2)); metal = 0.3; rough = 0.45", res=256)
+cabinet_fronts = [box(0.02, 0.66, 0.24, z0=0.03 + 0.27*i, at=(-3.06, 1.45, 0)) | bevel(all, 0.004) for i in range(3)] | mat("cab_front", color=(0.33,0.46,0.6), metallic=0.3, roughness=0.45)
+cabinet_pulls = [box(0.02, 0.2, 0.02, z0=0.15 + 0.27*i, at=(-3.1, 1.45, 0)) for i in range(3)] | mat("cab_pull", color=(0.75,0.75,0.72), metallic=1, roughness=0.3)
+
+# ---------- red rolling tool chest ----------
+chest_body = box(1.0, 0.5, 0.9, z0=0.1, at=(1.0, 3.4, 0)) | bevel(vertical, 0.01) | paint(expr="color = mix(rgb(0.72,0.08,0.06), rgb(0.6,0.05,0.04), fbm(p*5, 2)); metal = 0.3; rough = 0.35", res=256)
+chest_top = box(1.06, 0.56, 0.05, z0=1.0, at=(1.0, 3.4, 0)) | bevel(all, 0.01) | mat("chest_top", color=(0.65,0.06,0.05), metallic=0.3, roughness=0.3)
+chest_drawers = [box(0.9, 0.02, 0.19, z0=0.22 + 0.19*i, at=(1.0, 3.13, 0)) | bevel(all, 0.004) for i in range(4)] | mat("chest_drawer", color=(0.7,0.07,0.05), metallic=0.3, roughness=0.35)
+chest_handles = [box(0.5, 0.02, 0.025, z0=0.27 + 0.19*i, at=(1.0, 3.1, 0)) | bevel(all, 0.005) for i in range(4)] | mat("chest_handle", color=(0.75,0.75,0.72), metallic=1, roughness=0.3)
+chest_wheels = [cyl(0.05, 0.04, segs=16, axis="x", at=(0.55 + 0.9*(i % 2), 3.15 + 0.45*floor(i / 2), 0.05)) for i in range(4)] | mat("caster", color=(0.1,0.1,0.1), roughness=0.7)
+
+# ---------- shelves with paint cans and boxes ----------
+shelf_boards = [box(1.6, 0.4, 0.04, z0=0.6 + 0.6*i, at=(3.0, 3.6, 0)) | bevel(all, 0.005) for i in range(3)] | mat("shelf", color=(0.6,0.45,0.28), roughness=0.6)
+shelf_posts = [box(0.05, 0.05, 1.9, z0=0, at=(2.25 + 1.5*i, 3.7, 0)) for i in range(2)] | mat("shelf_post", color=(0.5,0.5,0.52), metallic=0.6, roughness=0.4)
+paint_cans = [revolve([(0, 0), (0.1, 0), (0.1, 0.22), (0, 0.22)], segs=32) | move(2.5 + 0.35*i, 3.6, 0.64) for i in range(4)] | paint(res=256, expr="color = mix(rgb(0.8,0.18,0.1), rgb(0.9,0.85,0.2), step(0.8, fract(z*3))); metal = 0.2; rough = 0.4")
+cardboard_boxes = [box(0.35, 0.3, 0.3, z0=1.24, at=(2.8 + 0.5*i, 3.6, 0)) | bevel(all, 0.005) for i in range(3)] | paint(res=256, expr="color = mix(rgb(0.7,0.55,0.35), rgb(0.6,0.45,0.27), stripes(x*4, 0.5)); rough = 0.9")
+
+# ---------- bicycle (parked upright, parallel to the viewer) ----------
+bike_rear = torus(0.33, 0.02, segs=40, rings=12) | rot(90, 0, 0) | move(1.9, 2.0, 0.35) | mat("tyre_bike", color=(0.05,0.05,0.05), roughness=0.8)
+bike_front = torus(0.33, 0.02, segs=40, rings=12) | rot(90, 0, 0) | move(2.6, 2.0, 0.35) | mat("tyre_bike2", color=(0.05,0.05,0.05), roughness=0.8)
+bike_spokes_r = [tube([(1.9, 2.0, 0.35), (1.9 + 0.31*cos(pi/6*i), 2.0, 0.35 + 0.31*sin(pi/6*i))], r=0.003) for i in range(12)] | mat("spokes", color=(0.75,0.75,0.78), metallic=1, roughness=0.3)
+bike_spokes_f = [tube([(2.6, 2.0, 0.35), (2.6 + 0.31*cos(pi/6*i), 2.0, 0.35 + 0.31*sin(pi/6*i))], r=0.003) for i in range(12)] | mat("spokes2", color=(0.75,0.75,0.78), metallic=1, roughness=0.3)
+bike_frame = [tube([(1.95, 2.0, 0.4), (1.75, 2.0, 0.95)], r=0.017), tube([(1.75, 2.0, 0.95), (2.55, 2.0, 0.92)], r=0.017), tube([(2.55, 2.0, 0.92), (1.95, 2.0, 0.4)], r=0.017), tube([(1.9, 2.0, 0.35), (1.95, 2.0, 0.4)], r=0.012), tube([(1.9, 2.0, 0.35), (1.75, 2.0, 0.95)], r=0.012), tube([(2.6, 2.0, 0.35), (2.55, 2.0, 0.92)], r=0.012), tube([(2.55, 2.0, 0.92), (2.6, 2.0, 1.1), (2.7, 2.0, 1.12)], r=0.012)] | mat("bike_frame", color=(0.7,0.1,0.1), metallic=0.4, roughness=0.3)
+bike_saddle = box(0.2, 0.1, 0.03, z0=0.95, at=(1.75, 2.0, 0)) | bevel(all, 0.01) | mat("saddle", color=(0.05,0.05,0.05), roughness=0.5)
+
+# ---------- stack of car tyres ----------
+tyres = [torus(0.3, 0.1, segs=40, rings=16) | move(-2.9, 0.0, 0.1 + 0.2*i) for i in range(4)] | paint(res=256, expr="color = mix(rgb(0.05,0.05,0.05), rgb(0.12,0.12,0.12), stripes(angle('z')*48, 0.5)); rough = 0.9")
+
+# ---------- fluorescent tube ----------
+fluoro_tube = cyl(0.03, 2.4, segs=16, axis="x", at=(0.0, 0.5, 3.3)) | mat("fluoro", color=(1,1,0.95), emissive=(1,1,0.95), emissive_strength=6, roughness=0.3)
+fluoro_fixture = box(2.6, 0.3, 0.06, z0=3.36, at=(0, 0.5, 0)) | mat("fixture", color=(0.85,0.85,0.85), roughness=0.5)
+
+# ---------- lights and camera ----------
+camera(at=(0.6, -6.5, 1.6), look=(0.3, 1.5, 1.3), fov=50)
+light("sun", at=(4, -6, 5), look=(0, 0, 0), color=(1.0, 0.92, 0.78), intensity=3)
+light("point", at=(0, 0.5, 3.1), color=(0.95, 0.97, 1.0), intensity=60)

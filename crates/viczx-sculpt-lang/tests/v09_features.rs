@@ -102,3 +102,17 @@ fn human_is_a_single_watertight_figure_of_the_requested_height() {
         }
     }
 }
+
+#[test]
+fn textured_boxes_keep_their_own_textures_in_a_scene_glb() {
+    // Two plain boxes with different procedural paint must not be merged into one glTF mesh.
+    let src = "a = box(1, 1, 0.1) | paint(expr=\"color = rgb(1, 0, 0)\", res=64)\nb = box(2, 2, 0.2, at=(3, 0, 0)) | paint(expr=\"color = rgb(0, 0, 1)\", res=64)";
+    let scene = build(src).expect("scene builds");
+    let (a, b) = (std::sync::Arc::clone(scene.get_part("a").unwrap()), std::sync::Arc::clone(scene.get_part("b").unwrap()));
+    let nodes = [("a", &a, [0.0; 3]), ("b", &b, [0.0; 3])];
+    let glb = viczx_sculpt_core::export::write_scene_glb_bytes(&nodes, true).expect("export");
+    let len = u32::from_le_bytes(glb[12..16].try_into().unwrap()) as usize;
+    let json: serde_json::Value = serde_json::from_slice(&glb[20..20 + len]).unwrap();
+    assert_eq!(json["meshes"].as_array().unwrap().len(), 2, "each textured part keeps its own mesh");
+    assert_eq!(json["materials"].as_array().unwrap().len(), 2, "each textured part keeps its own material");
+}

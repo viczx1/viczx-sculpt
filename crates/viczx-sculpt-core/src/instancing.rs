@@ -680,6 +680,21 @@ pub fn deduplicate_scene_nodes<'a>(nodes: &[SceneExportNode<'a>]) -> Deduplicate
             continue;
         }
 
+        // A procedural texture is baked from each part's own positions, so two parts with the same
+        // geometry still look different: never merge a textured part into another one.
+        if node.mesh.materials.iter().any(|m| m.texture.is_some()) {
+            let proto_idx = prototypes.len();
+            prototypes.push(node.mesh);
+            ptr_to_proto.insert(ptr, proto_idx);
+            instances.push(DedupInstance {
+                name: node.name,
+                group: node.group,
+                proto_idx,
+                trs: node.trs,
+            });
+            continue;
+        }
+
         let sig = *ptr_to_sig
             .entry(ptr)
             .or_insert_with(|| compute_mesh_signature(node.mesh));

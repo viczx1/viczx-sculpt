@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Late night, 2004</title>
+<meta name="claude:search" content="An interactive 3D room at night: a beige early-2000s CRT computer on a wooden desk, lit by the glowing screen, a green desk lamp and a smoggy city outside the window blinds. Drag to orbit, jump between camera views and switch the lamp or the green film grade. Retro PC, Windows XP era desk setup, moody night scene.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;700&family=Barlow:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#070b07;--ink:#dfe8cf;--dim:#93a080;--acc:#b8e05a;--panel:rgba(10,16,10,.72)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none;outline:none}
+#hud{position:fixed;inset:0;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;padding:clamp(14px,3vw,28px)}
+h1{font:700 clamp(32px,5vw,52px)/1.05 "Barlow Condensed",sans-serif;margin:0;color:var(--ink);text-shadow:0 2px 18px #000}
+#sub{margin:.35em 0 0;color:var(--dim);max-width:38ch;text-shadow:0 1px 8px #000}
+#bar{pointer-events:auto;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--panel);backdrop-filter:blur(6px);padding:10px;border-radius:10px;max-width:100%;align-self:flex-start}
+button{font:500 15px Barlow,sans-serif;color:var(--ink);background:#1a2416;border:1px solid #33422b;border-radius:7px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover{background:#24321e}
+button[aria-pressed=true]{background:var(--acc);color:#0c1208;border-color:var(--acc)}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.sep{width:1px;align-self:stretch;background:#33422b;margin:0 4px}
+label{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:15px;padding:0 6px}
+input[type=range]{accent-color:var(--acc);width:110px}
+#load{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(320px,80vw);text-align:center;color:var(--dim)}
+#load i{display:block;height:3px;background:#1b2617;margin-top:10px;border-radius:2px;overflow:hidden}
+#load b{display:block;height:100%;width:0;background:var(--acc)}
+#credit{color:var(--dim);font-size:13px;text-shadow:0 1px 6px #000;margin-top:8px}
+#credit a{color:var(--acc)}
+</style>
+</head>
+<body>
+<div id="hud">
+  <div>
+    <h1>Late night, 2004</h1>
+    <p id="sub">A bedroom desk lit by a CRT, a lamp and the city outside. Drag to look around, scroll to move closer.</p>
+  </div>
+  <div>
+    <div id="bar">
+      <button data-view="room" aria-pressed="true">Room</button>
+      <button data-view="desk">Desk</button>
+      <button data-view="screen">Screen</button>
+      <button data-view="window">Window</button>
+      <span class="sep"></span>
+      <button id="lamp" aria-pressed="true">Lamp</button>
+      <button id="grade" aria-pressed="true">Green grade</button>
+      <label for="glow">Glow <input id="glow" type="range" min="0" max="2" step="0.05" value="1"></label>
+    </div>
+    <div id="credit">Every mesh and texture, including the desktop on the screen, was made by one <a href="https://github.com/viczx1/viczx-sculpt">viczx-sculpt</a> script.</div>
+  </div>
+</div>
+<div id="load">Loading the room… <span id="pct">0%</span><i><b id="pb"></b></i></div>
+
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {OrbitControls} from 'three/addons/controls/OrbitControls.js';
+import {EffectComposer} from 'three/addons/postprocessing/EffectComposer.js';
+import {RenderPass} from 'three/addons/postprocessing/RenderPass.js';
+import {UnrealBloomPass} from 'three/addons/postprocessing/UnrealBloomPass.js';
+import {ShaderPass} from 'three/addons/postprocessing/ShaderPass.js';
+import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
+
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.15;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x060a06);
+scene.fog = new THREE.FogExp2(0x0b1209, 0.1);
+scene.add(new THREE.HemisphereLight(0x3a4a2a, 0x050805, 0.35));
+
+// The glTF is Z-up in viczx-sculpt but exported Y-up, so the camera works in three's usual axes.
+const camera = new THREE.PerspectiveCamera(45, 1, 0.01, 30);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+controls.minDistance = 0.2; controls.maxDistance = 3.2;
+controls.maxPolarAngle = Math.PI * 0.62;
+
+// viczx-sculpt coordinates (x, y, z with z up) -> three (x, z, -y)
+const V = (x, y, z) => new THREE.Vector3(x, z, -y);
+const views = {
+  room:   [V(-1.15, -2.1, 1.55), V(-0.1, -0.1, 1.0)],
+  desk:   [V(-0.6, -1.0, 1.22), V(0.0, -0.05, 0.93)],
+  screen: [V(-0.1, -0.5, 1.06), V(0.0, -0.08, 1.01)],
+  window: [V(0.35, -0.75, 1.4), V(-0.55, 0.5, 1.42)],
+};
+let fly = null;
+function go(name, instant) {
+  const [p, t] = views[name];
+  document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-pressed', b.dataset.view === name));
+  if (instant || still) { camera.position.copy(p); controls.target.copy(t); return; }
+  fly = {p0: camera.position.clone(), t0: controls.target.clone(), p, t, k: 0};
+}
+go('room', true);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(512, 512), 0.5, 0.45, 0.88);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+const grade = new ShaderPass({
+  uniforms: {tDiffuse: {value: null}, amount: {value: 1}, time: {value: 0}, res: {value: new THREE.Vector2(1, 1)}},
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float amount, time; uniform vec2 res; varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    void main(){
+      vec2 d = (vUv - 0.5) * 0.0025;
+      vec3 c = vec3(texture2D(tDiffuse, vUv + d).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - d).b);
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      vec3 g = mix(vec3(l), c, 0.62);
+      g = pow(max(g, 0.0), vec3(1.08, 0.94, 1.18));
+      g *= vec3(0.95, 1.04, 0.86);
+      g = mix(g, g * g * (3.0 - 2.0 * g), 0.3);
+      g += vec3(0.004, 0.016, 0.006);
+      float v = smoothstep(0.9, 0.25, length((vUv - 0.5) * vec2(res.x / res.y, 1.0)));
+      g *= mix(0.45, 1.0, v);
+      g += (hash(vUv * res + time) - 0.5) * 0.05;
+      gl_FragColor = vec4(mix(c, g, amount), 1.0);
+    }`
+});
+composer.addPass(grade);
+
+let screenMat = null, screenLight = null, lampLights = [], lampMats = [];
+const loader = new GLTFLoader();
+loader.load('retro_pc.glb', gltf => {
+  const root = gltf.scene;
+  root.traverse(o => {
+    if (o.isMesh) {
+      o.castShadow = true; o.receiveShadow = true;
+      const m = o.material;
+    }
+    if (o.isLight) {
+      o.intensity *= 0.0022;
+      o.decay = 2;
+      const c = o.color;
+      if (o.isSpotLight) { o.castShadow = true; o.shadow.mapSize.set(1024, 1024); o.shadow.bias = -0.0004; o.penumbra = 0.6; lampLights.push(o); }
+      else if (c.b > c.r) { screenLight = o; o.intensity *= 0.3; o.position.z += 0.3; o.castShadow = true; o.shadow.mapSize.set(1024, 1024); o.shadow.bias = -0.0006; o.distance = 4; }
+      else { o.distance = 6; o.intensity *= 0.9; }
+    }
+  });
+  // Name lookups follow the part names in the viczx-sculpt script.
+  const find = n => { let r = null; root.traverse(o => { if (!r && o.isMesh && (o.name === n || o.parent?.name === n)) r = o; }); return r; };
+  const scr = find('screen'); if (scr) { screenMat = scr.material; screenMat.emissiveIntensity = 0.42; scr.castShadow = false; }
+  for (const n of ['lamp_bulb']) { const m = find(n); if (m) lampMats.push(m.material); }
+  for (const n of ['city', 'street_glow', 'win_glass', 'blinds']) { const m = find(n); if (m) m.castShadow = false; }
+  const cityMesh = find('city'); if (cityMesh) { cityMesh.material.emissiveIntensity = 0.9; cityMesh.receiveShadow = false; }
+  scene.add(root);
+  document.getElementById('load').remove();
+}, e => {
+  const pct = e.total ? Math.round(e.loaded / e.total * 100) : null;
+  document.getElementById('pct').textContent = pct === null ? (e.loaded / 1e6).toFixed(1) + ' MB' : pct + '%';
+  if (pct !== null) document.getElementById('pb').style.width = pct + '%';
+}, err => { document.getElementById('load').textContent = 'The room could not load: ' + (err && err.message ? err.message : 'unknown error'); });
+
+{
+  document.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => go(b.dataset.view)));
+  const lampBtn = document.getElementById('lamp');
+  lampBtn.addEventListener('click', () => {
+    const on = lampBtn.getAttribute('aria-pressed') !== 'true';
+    lampBtn.setAttribute('aria-pressed', on);
+    lampLights.forEach(l => l.visible = on);
+    lampMats.forEach(m => m.emissiveIntensity = on ? 25 : 0);
+  });
+  const gradeBtn = document.getElementById('grade');
+  gradeBtn.addEventListener('click', () => {
+    const on = gradeBtn.getAttribute('aria-pressed') !== 'true';
+    gradeBtn.setAttribute('aria-pressed', on);
+    grade.uniforms.amount.value = on ? 1 : 0;
+    scene.fog.density = on ? 0.1 : 0.0;
+  });
+  document.getElementById('glow').addEventListener('input', e => bloom.strength = 0.5 * +e.target.value);
+
+  const resize = () => {
+    const w = innerWidth, h = innerHeight;
+    renderer.setSize(w, h); composer.setSize(w, h);
+    camera.aspect = w / h; camera.updateProjectionMatrix();
+    grade.uniforms.res.value.set(w, h);
+  };
+  addEventListener('resize', resize); resize();
+
+  const clock = new THREE.Clock();
+  renderer.setAnimationLoop(() => {
+    const t = clock.getElapsedTime();
+    if (fly) {
+      fly.k = Math.min(1, fly.k + 0.025);
+      const e = fly.k * fly.k * (3 - 2 * fly.k);
+      camera.position.lerpVectors(fly.p0, fly.p, e);
+      controls.target.lerpVectors(fly.t0, fly.t, e);
+      if (fly.k >= 1) fly = null;
+    }
+    if (!still) {
+      const f = 1 + 0.035 * Math.sin(t * 61) + 0.02 * Math.sin(t * 7.3);
+      if (screenMat) screenMat.emissiveIntensity = 0.42 * f;
+      if (screenLight) screenLight.userData.base ??= screenLight.intensity, screenLight.intensity = screenLight.userData.base * f;
+      grade.uniforms.time.value = t % 100;
+    }
+    controls.update();
+    composer.render();
+  });
+}
+</script>
+</body>
+</html>

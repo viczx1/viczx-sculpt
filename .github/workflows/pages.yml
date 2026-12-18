@@ -32,6 +32,12 @@ jobs:
           cp docs/playground/index.html _site/
           cp lib/edge.mjs _site/edge.mjs
           cp target/wasm32-unknown-unknown/wasm-release/viczx_sculpt_wasm.wasm _site/viczx-sculpt.wasm
+      - name: Build the night-room demo from its script
+        run: |
+          cargo build --locked --release -p viczx-sculpt-cli
+          mkdir -p _site/rooms/retro-pc
+          cp examples/retro_pc/index.html _site/rooms/retro-pc/
+          ./target/release/viczx-sculpt eval --strict --scene --out _site/rooms/retro-pc/retro_pc.glb examples/retro_pc/retro_pc.vzs
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site

@@ -48,8 +48,12 @@ viczx-sculpt ships two command-line executables backed by the same `viczx-sculpt
   `{"eye":[3,-4,2],"target":[0,0,0],"up":[0,0,1],"width":800,"height":600,"ortho_height":4}`.
   Vectors use viczx-sculpt scene units and axes (Z up). Supply exactly one vertical projection
   parameter: `ortho_height` in scene units or `fov_y_degrees` between 0 and 180.
-  Each image dimension accepts 1 through 2048 pixels. The near plane is 0.0001 times
-  the eye-to-target distance. These frames can be stored in a list for a camera path.
+  Each image dimension accepts 1 through 2048 pixels. The near plane is 0.02 times
+  the eye-to-target distance.
+- Camera paths: the file may instead hold a list of frames, or a fly-through:
+  `{"keys":[{"eye":[..],"target":[..]}, ...], "frames":60, "loop":true, "width":720, "height":450, "fov_y_degrees":44}`.
+  The camera glides through the keys on eased curves. With `--out path.gif` the frames become one looping GIF;
+  with a `.png` they are written as `path_000.png`, `path_001.png`, ... See `examples/retro_pc/flythrough.json`.
 - WASM: `viczx-sculpt render [--dialect pipe|compact] [--unit m|cm|mm|um|in|ft] [--scene] [--view quad|front|back|right|left|top|iso] [--size 512] --out preview.png [file|-]`
 
 ### `draw`

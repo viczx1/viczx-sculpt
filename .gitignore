@@ -36,3 +36,8 @@ docs/playground/edge.mjs
 
 # local logs
 /*.log
+
+# built from their scripts (the Pages workflow rebuilds the demo room)
+examples/**/*.glb
+examples/retro_pc/*.png
+examples/retro_pc/cam_*.json

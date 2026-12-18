@@ -55,7 +55,8 @@ fn print_help() {
            --view VIEW           Preview angle: quad|front|back|right|left|top|iso|hero (default: quad)\n\
            --size PX             Preview PNG size in pixels (default: 512)\n\
            --camera FILE         Render one JSON camera frame (eye, target, up, width, height,\n\
-                                 and ortho_height or fov_y_degrees)\n\
+                                 and ortho_height or fov_y_degrees), a list of frames, or a fly-through path\n\
+                                 with keys, frames and loop (see docs/reference/cli.md); a .gif --out writes one animation\n\
            --draw SVG            Emit 3-view orthographic blueprint SVG (combine with --scene for full assembly)\n\
            --uv-map PNG          Write the UV layout of every textured part (charts, outlines, part names)\n\
            --bake-dir DIR        Write each textured part's baked maps as DIR/<part>_basecolor|roughmetal|normal.png\n\
@@ -568,7 +569,7 @@ fn main() {
     }
     if let Some(ref png) = render_path {
         // A turntable may also be written as one animated GIF.
-        let gif_turntable = turntable_count.is_some() && png.extension().is_some_and(|e| e.eq_ignore_ascii_case("gif"));
+        let gif_turntable = (turntable_count.is_some() || camera_path.is_some()) && png.extension().is_some_and(|e| e.eq_ignore_ascii_case("gif"));
         if !gif_turntable {
             require_extension(if is_render_cmd { "--out" } else { "--render" }, png, "png");
         }

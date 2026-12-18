@@ -1,0 +1,122 @@
+# Late-night bedroom desk, early 2000s: beige CRT, tower, keyboard, ball mouse, speakers, desk lamp,
+# a window with blinds onto a smoggy city. Lit by the screen, the lamp and the street glow.
+# Everything, including the desktop on the screen, is made by viczx-sculpt (texture expressions).
+units("m")
+
+# ---------- room ----------
+floor = box(3.2, 2.6, 0.02, z0=-0.02) | paint(expr="w = fbm(p*vec3(1.5,40,1), 4); plank = floor(p.x*5); t = fract(sin(plank*12.9)*437.5); color = mix(rgb(0.2,0.13,0.08), rgb(0.33,0.22,0.13), 0.5*w + 0.5*t) * (0.92 + 0.08*step(0.012, fract(p.x*5))); rough = 0.55; height = 0.0004*w", res=1024)
+wall = box(3.2, 0.06, 2.4, z0=0, at=(0, 0.5, 0)) | cut(box(0.76, 0.2, 0.92, at=(-0.55, 0.5, 1.46))) | paint(expr="n0 = fbm(p*6, 3); stain = smoothstep(0.55, 0.8, fbm(vec3(p.x*3, 0, p.z*0.8), 4))*smoothstep(1.4, 0.3, p.z); color = mix(rgb(0.4,0.42,0.34), rgb(0.33,0.35,0.27), n0); color = mix(color, rgb(0.26,0.25,0.18), stain*0.7); rough = 0.92; height = 0.0006*fbm(p*90, 3)", res=1024)
+side_wall = box(0.06, 1.8, 2.4, z0=0, at=(1.02, -0.4, 0)) | paint(expr="n0 = fbm(p*6, 3); color = mix(rgb(0.38,0.4,0.32), rgb(0.31,0.33,0.26), n0); rough = 0.92", res=512)
+baseboard = box(3.2, 0.02, 0.1, z0=0, at=(0, 0.46, 0)) | bevel(top_rim, 0.006, segs=2) | mat("trim", color=(0.45,0.44,0.38), roughness=0.5)
+
+# ---------- desk ----------
+_wood = "g = p.x*3 + fbm(p*vec3(2,12,12), 4)*0.8; rings = fract(g*9); color = mix(rgb(0.42,0.24,0.12), rgb(0.62,0.4,0.22), smoothstep(0.2, 0.8, rings)*0.7 + fbm(p*20, 2)*0.3); rough = 0.35; height = 0.0003*rings"
+desk_top = box(1.6, 0.8, 0.032, z0=0.718) | bevel(all, 0.006, segs=2) | paint(expr=_wood, res=1024)
+desk_side = box(0.03, 0.76, 0.718, z0=0, at=(-0.77, 0.0, 0)) | bevel(all, 0.003) | paint(expr=_wood, res=512)
+pedestal = box(0.44, 0.76, 0.718, z0=0, at=(0.57, 0.0, 0)) | bevel(vertical, 0.004) | cut(box(0.4, 0.04, 0.2, z0=0.47, at=(0.57,-0.38,0))) | cut(box(0.4, 0.04, 0.2, z0=0.25, at=(0.57,-0.38,0))) | cut(box(0.4, 0.04, 0.2, z0=0.03, at=(0.57,-0.38,0))) | paint(expr=_wood, res=512)
+drawers = box(0.396, 0.02, 0.196, z0=0.472, at=(0.57,-0.372,0)) | add(box(0.396, 0.02, 0.196, z0=0.252, at=(0.57,-0.372,0))) | add(box(0.396, 0.02, 0.196, z0=0.032, at=(0.57,-0.372,0))) | bevel(all, 0.004, segs=2) | paint(expr=_wood, res=512)
+handles = [box(0.12, 0.012, 0.012, at=(0.57, -0.388, z)) | bevel(all, 0.004, segs=2) for z in [0.64, 0.42, 0.2]] | mat("brass", color=(0.78,0.62,0.3), metallic=1, roughness=0.3)
+modesty = box(1.08, 0.02, 0.42, z0=0.3, at=(-0.2, 0.36, 0)) | paint(expr=_wood, res=512)
+
+# ---------- CRT monitor ----------
+_beige = "t = fbm(p*25, 3); color = mix(rgb(0.86,0.82,0.7), rgb(0.79,0.74,0.6), t*0.7); rough = 0.5; height = 0.00015*noise(p*900)"
+mon_base = cyl(0.13, 0.018, segs=64, at=(0, 0.06, 0)) | scale(1, 0.8, 1) | move(0, 0, 0.75) | bevel(top_rim, 0.006, segs=3) | paint(expr=_beige, res=512)
+mon_neck = box(0.09, 0.07, 0.05, z0=0.765, at=(0, 0.06, 0)) | bevel(vertical, 0.01, segs=2) | paint(expr=_beige, res=512)
+_tube = rings([(0, 0.196, 0.185, 6), (0.08, 0.19, 0.178, 5), (0.24, 0.15, 0.14, 4), (0.37, 0.1, 0.09, 4)], segs=64, smooth=2) | rot(-90, 0, 0) | move(0, -0.03, 1.0)
+monitor = box(0.41, 0.07, 0.385, at=(0, -0.075, 1.0)) | bevel(all, 0.014, segs=3) | add(_tube) | cut(box(0.336, 0.06, 0.272, at=(0, -0.11, 1.012))) | cut([box(0.004, 0.08, 0.05, at=(x, 0.17, 1.17)) for x in [-0.084 + 0.012*i for i in range(15)]]) | paint(expr=_beige, res=512)
+bezel_inner = box(0.35, 0.006, 0.286, at=(0, -0.083, 1.012)) | cut(box(0.338, 0.02, 0.274, at=(0, -0.083, 1.012))) | mat("bezel_shadow", color=(0.42,0.4,0.36), roughness=0.7)
+mon_buttons = [box(0.014, 0.01, 0.007, at=(0.05 + 0.022*i, -0.112, 0.835)) | bevel(all, 0.002) for i in range(5)] | mat("buttons", color=(0.74,0.7,0.6), roughness=0.5)
+mon_power = cyl(0.009, 0.012, axis=y, segs=32, at=(0.17, -0.112, 0.835)) | mat("power_btn", color=(0.7,0.66,0.56), roughness=0.45)
+mon_led = sphere(0.0028, segs=16, at=(0.148, -0.111, 0.835)) | mat("led_green", color=(0.3,1,0.3), emissive=(0.2,1,0.2), emissive_strength=4)
+mon_badge = box(0.06, 0.004, 0.012, at=(-0.12, -0.111, 0.835)) | bevel(all, 0.002) | mat("badge", color=(0.62,0.62,0.64), metallic=0.8, roughness=0.3)
+
+# The screen: an original XP-era desktop painted by a texture expression (u, v run 0..1 across the glass).
+_desk = "u = (x + 0.168)/0.336; v = (z - 0.876)/0.272; sky = mix(rgb(0.62,0.8,0.97), rgb(0.12,0.38,0.86), v); cl = smoothstep(0.55, 0.8, fbm(vec3(u*5, v*9, 3), 4)); sky = mix(sky, rgb(0.97,0.98,1), cl*step(0.45, v)); h = 0.36 + 0.1*sin(u*2.8 + 0.7) - 0.07*u; land = 1 - step(h, v); grass = mix(rgb(0.16,0.48,0.08), rgb(0.48,0.76,0.2), clamp(v/h + 0.25*fbm(vec3(u*20, v*20, 1), 3) - 0.3, 0, 1)); c = mix(sky, grass, land); wn = step(0.3, u)*(1 - step(0.8, u))*step(0.24, v)*(1 - step(0.82, v)); tb = step(0.76, v); body = mix(rgb(0.94,0.93,0.88), rgb(0.82,0.88,0.98), 1 - step(0.43, u)); lines = stripes(v*28, 0.35)*step(0.46, u)*(1 - step(0.76, u))*step(0.3, v)*(1 - step(0.7, v)); body = mix(body, rgb(0.55,0.55,0.6), lines*0.5); title = mix(rgb(0.0,0.3,0.86), rgb(0.25,0.55,1.0), smoothstep(0.76, 0.82, v)); close = step(0.765, u)*(1 - step(0.79, u))*step(0.77, v)*(1 - step(0.81, v)); title = mix(title, rgb(0.85,0.25,0.12), close); win = mix(body, title, tb); c = mix(c, win, wn); r = floor((0.98 - v)/0.12); iconv = fract((0.98 - v)/0.12); icon = step(0.025, u)*(1 - step(0.075, u))*step(0.15, iconv)*(1 - step(0.55, iconv))*(1 - step(4, r))*step(0, r); c = mix(c, hsv(0.12 + 0.17*r, 0.65, 0.95), icon); bar = 1 - step(0.075, v); barc = mix(rgb(0.1,0.3,0.86), rgb(0.3,0.55,0.98), smoothstep(0.06, 0.075, v)); start = 1 - step(0.15, u); barc = mix(barc, mix(rgb(0.18,0.55,0.15), rgb(0.35,0.72,0.28), smoothstep(0.03, 0.07, v)), start); tray = step(0.84, u); barc = mix(barc, rgb(0.08,0.55,0.95), tray); c = mix(c, barc, bar); color = c; glow = c*1.6; rough = 0.08"
+screen = box(0.336, 0.008, 0.272, at=(0, -0.078, 1.012)) | paint(expr=_desk, res=1024)
+screen_text = text3d("start", height=0.011, depth=0.0006) | rot(90, 0, 0) | move(-0.158, -0.0825, 0.893) | mat("ui_white", color=(1,1,1), emissive=(1,1,1), emissive_strength=1.5)
+clock_text = text3d("4:20 PM", height=0.007, depth=0.0006) | rot(90, 0, 0) | move(0.126, -0.0825, 0.889) | mat("ui_white2", color=(1,1,1), emissive=(1,1,1), emissive_strength=1.5)
+sticky = box(0.045, 0.002, 0.045) | rot(0, 6, 0) | move(0.183, -0.111, 1.13) | mat("sticky_note", color=(0.98,0.9,0.35), roughness=0.85)
+
+# ---------- tower ----------
+tower = box(0.19, 0.44, 0.42, z0=0.75, at=(0.56, 0.1, 0)) | bevel(vertical, 0.01, segs=2) | cut(box(0.15, 0.03, 0.044, at=(0.56, -0.12, 1.11))) | cut(box(0.15, 0.03, 0.044, at=(0.56, -0.12, 1.06))) | cut(box(0.105, 0.03, 0.03, at=(0.56, -0.12, 1.0))) | cut([box(0.13, 0.03, 0.004, at=(0.56, -0.12, z)) for z in [0.78 + 0.011*i for i in range(9)]]) | paint(expr=_beige, res=512)
+cd_drive = box(0.148, 0.02, 0.042, at=(0.56, -0.115, 1.11)) | bevel(all, 0.002) | cut(box(0.13, 0.01, 0.0015, at=(0.56, -0.126, 1.106))) | paint(expr=_beige, res=512)
+bay_cover = box(0.148, 0.02, 0.042, at=(0.56, -0.114, 1.06)) | bevel(all, 0.002) | paint(expr=_beige, res=512)
+floppy_drive = box(0.103, 0.02, 0.028, at=(0.56, -0.115, 1.0)) | bevel(all, 0.002) | cut(box(0.09, 0.02, 0.003, at=(0.56, -0.126, 1.003))) | mat("floppy_face", color=(0.8,0.76,0.66), roughness=0.5)
+tower_buttons = cyl(0.012, 0.01, axis=y, segs=40, at=(0.56, -0.125, 0.93)) | add(cyl(0.004, 0.01, axis=y, segs=20, at=(0.6, -0.124, 0.93))) | add(box(0.012, 0.01, 0.004, at=(0.52, -0.123, 1.123))) | add(box(0.012, 0.01, 0.004, at=(0.61, -0.123, 0.996))) | mat("tower_btns", color=(0.72,0.68,0.58), roughness=0.45)
+tower_leds = sphere(0.0025, segs=12, at=(0.52, -0.12, 0.905)) | add(sphere(0.0025, segs=12, at=(0.53, -0.12, 0.905))) | mat("led_amber", color=(1,0.7,0.2), emissive=(1,0.55,0.1), emissive_strength=4)
+tower_sticker = box(0.032, 0.002, 0.04, at=(0.6, -0.121, 0.85)) | mat("sticker", color=(0.15,0.25,0.6), metallic=0.4, roughness=0.3)
+
+# ---------- keyboard ----------
+kb = box(0.46, 0.17, 0.022, z0=0.75, at=(-0.05, -0.26, 0)) | bevel(all, 0.006, segs=2) | paint(expr=_beige, res=512)
+_cols = [(-0.255 + 0.019*(i % 15), floor(i / 15)) for i in range(75)]
+keys = [box(0.0165, 0.0165, 0.009, z0=0.772 + 0.0016*r, at=(xc + 0.0, -0.315 + 0.0185*r, 0)) | bevel(top_rim, 0.002) for (xc, r) in _cols] | paint(res=512, expr="color = mix(rgb(0.9,0.87,0.78), rgb(0.86,0.82,0.72), fbm(p*60, 2)); rough = 0.55")
+fkeys = [box(0.0165, 0.0135, 0.008, z0=0.781, at=(-0.255 + 0.0205*c, -0.21, 0)) | bevel(top_rim, 0.002) for c in range(13)] | mat("fkeys", color=(0.75,0.72,0.64), roughness=0.5)
+numpad = [box(0.0165, 0.0165, 0.009, z0=0.772 + 0.0016*floor(i / 4), at=(0.075 + 0.019*(i % 4), -0.315 + 0.0185*floor(i / 4), 0)) | bevel(top_rim, 0.002) for i in range(20)] | mat("numkeys", color=(0.78,0.75,0.66), roughness=0.5)
+spacebar = box(0.115, 0.0165, 0.009, z0=0.772, at=(-0.13, -0.334, 0)) | bevel(top_rim, 0.002) | mat("space", color=(0.88,0.85,0.76), roughness=0.55)
+arrows = [box(0.0165, 0.0165, 0.009, z0=0.772, at=(0.02 + 0.019*c, -0.334, 0)) | bevel(top_rim, 0.002) for c in range(3)] | add(box(0.0165, 0.0165, 0.009, z0=0.772, at=(0.039, -0.315, 0)) | bevel(top_rim, 0.002)) | mat("arrowkeys", color=(0.78,0.75,0.66), roughness=0.5)
+kb_leds = [sphere(0.0018, segs=10, at=(0.115 + 0.014*i, -0.2, 0.773)) for i in range(3)] | mat("led_kb", color=(0.3,1,0.3), emissive=(0.2,1,0.2), emissive_strength=3)
+
+# ---------- mouse, pad, cables ----------
+pad = box(0.23, 0.2, 0.004, z0=0.75, at=(0.3, -0.24, 0)) | bevel(top_rim, 0.002) | paint(expr="w = fbm(p*vec3(30,30,1), 3); color = mix(rgb(0.08,0.12,0.32), rgb(0.12,0.2,0.45), w); rough = 0.95", res=256)
+mouse = rings([(0, 0.026, 0.013, 2.4), (0.03, 0.03, 0.019, 2.4), (0.07, 0.029, 0.021, 2.4), (0.11, 0.019, 0.012, 2.4)], segs=64, smooth=3, round_caps=true) | rot(-90, 0, 0) | cut(box(0.1, 0.2, 0.05, at=(0, 0.05, -0.025))) | cut(box(0.0012, 0.05, 0.03, at=(0, 0.0, 0.02))) | cut(box(0.07, 0.0012, 0.03, at=(0, 0.045, 0.02))) | move(0.3, -0.29, 0.754) | rot(0, 0, 0) | paint(expr=_beige, res=512)
+mouse_cable = tube([(0.3, -0.29 - 0.003, 0.758), (0.3, -0.33, 0.757), (0.36, -0.12, 0.756), (0.44, 0.06, 0.756), (0.47, 0.3, 0.8)], r=0.0025) | mat("cable", color=(0.82,0.79,0.7), roughness=0.6)
+kb_cable = tube([(-0.05, -0.17, 0.76), (-0.08, -0.05, 0.756), (0.12, 0.2, 0.756), (0.46, 0.33, 0.8)], r=0.003) | mat("cable2", color=(0.82,0.79,0.7), roughness=0.6)
+vga_cable = tube([(0, 0.34, 1.0), (0.05, 0.38, 0.85), (0.2, 0.39, 0.76), (0.46, 0.34, 0.85)], r=0.004) | mat("cable_black", color=(0.08,0.08,0.09), roughness=0.5)
+
+# ---------- speakers ----------
+spk_l = box(0.09, 0.09, 0.17, z0=0.75, at=(-0.31, -0.03, 0)) | bevel(all, 0.008, segs=2) | cut(cyl(0.032, 0.03, axis=y, segs=48, at=(-0.31, -0.075, 0.82))) | paint(expr=_beige, res=512)
+spk_r = box(0.09, 0.09, 0.17, z0=0.75, at=(0.33, -0.03, 0)) | bevel(all, 0.008, segs=2) | cut(cyl(0.032, 0.03, axis=y, segs=48, at=(0.33, -0.075, 0.82))) | paint(expr=_beige, res=512)
+cones = revolve([(0.0, -0.012), (0.03, 0.0), (0.03, 0.004), (0.0, 0.004)], segs=48) | rot(90, 0, 0) | move(-0.31, -0.06, 0.82) | add(revolve([(0.0, -0.012), (0.03, 0.0), (0.03, 0.004), (0.0, 0.004)], segs=48) | rot(90, 0, 0) | move(0.33, -0.06, 0.82)) | mat("speaker_cone", color=(0.1,0.1,0.11), roughness=0.85)
+spk_knob = cyl(0.008, 0.01, axis=y, segs=32, at=(0.33, -0.08, 0.88)) | mat("knob", color=(0.25,0.24,0.22), roughness=0.4)
+
+# ---------- clutter ----------
+mug = revolve(smooth_profile([(0.0, 0.0), (0.036, 0.0), (0.04, 0.05), (0.041, 0.1), (0.036, 0.1), (0.035, 0.008), (0.0, 0.008)], segs=6), segs=64) | add(arc_tube(center=(0.044, 0, 0.05), rx=0.022, rz=0.028, start=-90, end=90, r=0.006)) | move(-0.47, -0.05, 0.75) | material("ceramic_glazed", color=(0.75,0.12,0.1))
+coffee = cyl(0.035, 0.004, segs=48, at=(-0.47, -0.05, 0.835)) | mat("coffee", color=(0.18,0.09,0.04), roughness=0.15)
+floppies = [box(0.09, 0.093, 0.0033, z0=0.75 + 0.0034*i) | rot(0, 0, 8*i) | move(-0.6, 0.12, 0) for i in range(4)] | paint(expr="color = mix(rgb(0.08,0.1,0.2), rgb(0.12,0.14,0.3), fbm(p*80,2)); rough = 0.45", res=256)
+floppy_label = box(0.06, 0.05, 0.0004, z0=0.7636, at=(0, -0.016, 0)) | rot(0, 0, 24) | move(-0.6, 0.12, 0) | mat("label", color=(0.95,0.95,0.92), roughness=0.9)
+floppy_shutter = box(0.05, 0.03, 0.0004, z0=0.7636, at=(0, 0.03, 0)) | rot(0, 0, 24) | move(-0.6, 0.12, 0) | mat("shutter", color=(0.75,0.76,0.78), metallic=1, roughness=0.25)
+cd_case = box(0.142, 0.125, 0.01, z0=0.75) | rot(0, 0, -12) | move(-0.42, 0.2, 0) | mat("jewel_case", color=(0.85,0.9,0.95,0.35), roughness=0.05, transmission=0.6)
+papers = [box(0.21, 0.297, 0.0006, z0=0.75 + 0.0007*i) | rot(0, 0, -6 + 4*i) | move(-0.6, -0.2, 0) for i in range(3)] | mat("paper", color=(0.97,0.96,0.92), roughness=0.95)
+pen_cup = revolve([(0.0, 0.0), (0.032, 0.0), (0.032, 0.1), (0.029, 0.1), (0.029, 0.004), (0.0, 0.004)], segs=48) | move(-0.72, 0.02, 0.75) | mat("pen_cup", color=(0.15,0.15,0.17), metallic=0.6, roughness=0.35)
+pencils = [cyl(0.0035, 0.16, segs=6, z0=0) | rot(8*cos(i*2.1), 8*sin(i*2.1), 0) | move(-0.72 + 0.012*cos(i*2.1), 0.02 + 0.012*sin(i*2.1), 0.755) for i in range(4)] | mat("pencil", color=(0.95,0.75,0.1), roughness=0.6)
+# ---------- office chair ----------
+_fab = "w = fbm(p*vec3(60,60,60), 3); weave = stripes((p.x + p.y)*400, 0.5)*0.15; color = mix(rgb(0.13,0.15,0.2), rgb(0.2,0.23,0.3), w + weave); rough = 0.95; height = 0.0004*weave"
+chair_base = [box(0.3, 0.045, 0.03, z0=0.055) | bevel(all, 0.01, segs=2) | move(0.15, 0, 0) | rot(0, 0, 72*i + 18) | move(-0.05, -0.78, 0) for i in range(5)] | add(cyl(0.055, 0.07, segs=40, z0=0.045, at=(-0.05, -0.78, 0))) | mat("chair_plastic", color=(0.1,0.1,0.11), roughness=0.4)
+casters = [cyl(0.024, 0.022, axis=y, segs=24, at=(0.285, 0, 0.026)) | rot(0, 0, 72*i + 18) | move(-0.05, -0.78, 0) for i in range(5)] | mat("caster", color=(0.06,0.06,0.07), roughness=0.3)
+gas_lift = cyl(0.022, 0.26, segs=32, z0=0.11, at=(-0.05, -0.78, 0)) | material("chrome")
+seat = rings([(0, 0.23, 0.22, 4), (0.05, 0.245, 0.235, 4), (0.08, 0.235, 0.225, 4)], segs=64, smooth=2, round_caps=true) | move(-0.05, -0.78, 0.4) | paint(expr=_fab, res=512)
+seat_pan = box(0.24, 0.24, 0.03, z0=0.37, at=(-0.05, -0.78, 0)) | bevel(vertical, 0.04, segs=3) | mat("chair_plastic2", color=(0.1,0.1,0.11), roughness=0.4)
+backrest = rings([(0, 0.2, 0.045, 4), (0.22, 0.225, 0.055, 4), (0.44, 0.2, 0.05, 4)], segs=64, smooth=2, round_caps=true) | rot(-8, 0, 0) | move(-0.05, -1.03, 0.57) | paint(expr=_fab, res=512)
+back_bar = box(0.05, 0.03, 0.26, z0=0.4, at=(-0.05, -1.02, 0)) | add(box(0.05, 0.24, 0.03, z0=0.39, at=(-0.05, -0.91, 0))) | mat("chair_plastic3", color=(0.1,0.1,0.11), roughness=0.4)
+armrests = [tube([(sx*0.22 - 0.05, -0.88, 0.44), (sx*0.25 - 0.05, -0.86, 0.62), (sx*0.25 - 0.05, -0.68, 0.64)], r=0.016) for sx in [-1, 1]] | add([box(0.06, 0.24, 0.025, z0=0.635, at=(sx*0.25 - 0.05, -0.75, 0)) | bevel(all, 0.01, segs=2) for sx in [-1, 1]]) | mat("armrest", color=(0.12,0.12,0.13), roughness=0.55)
+
+# ---------- wall clock (4:20) and poster ----------
+clock_face = cyl(0.13, 0.02, axis=y, segs=64, at=(0.56, 0.455, 1.72)) | mat("clock_face", color=(0.97,0.96,0.92), roughness=0.6)
+clock_rim = torus(0.135, 0.012, segs=64, rings=16) | rot(90, 0, 0) | move(0.56, 0.45, 1.72) | mat("clock_rim", color=(0.08,0.08,0.09), roughness=0.35)
+clock_ticks = [box(0.006, 0.004, 0.022) | move(0, 0, 0.108) | rot(0, 30*i, 0) | move(0.56, 0.443, 1.72) for i in range(12)] | mat("ticks", color=(0.1,0.1,0.1), roughness=0.5)
+clock_hands = box(0.009, 0.003, 0.07, z0=-0.008) | rot(0, 130, 0) | move(0.56, 0.44, 1.72) | add(box(0.006, 0.003, 0.105, z0=-0.01) | rot(0, 120, 0) | move(0.56, 0.437, 1.72)) | add(cyl(0.008, 0.012, axis=y, segs=20, at=(0.56, 0.44, 1.72))) | mat("hands", color=(0.08,0.08,0.09), roughness=0.4)
+poster_frame = box(0.5, 0.02, 0.68, at=(-0.48, 0.46, 1.5)) | cut(box(0.46, 0.04, 0.64, at=(-0.48, 0.45, 1.5))) | move(0.48, -0.46, -1.5) | rot(0, 0, 90) | move(0.978, -0.45, 1.5) | mat("frame", color=(0.06,0.06,0.07), roughness=0.4)
+poster = box(0.46, 0.006, 0.64, at=(-0.48, 0.462, 1.5)) | paint(expr="u = (-0.22 - y)/0.46; v = (z - 1.18)/0.64; bg = mix(rgb(0.02,0.02,0.08), rgb(0.1,0.05,0.25), v); st = step(0.82, noise(vec3(u*180, v*250, 1)))*step(0.6, noise(vec3(u*40, v*55, 7))); c = bg + st*rgb(0.9,0.9,1); dx = u - 0.5; dy = (v - 0.58)*1.39; d = sqrt(dx*dx + dy*dy); pl = 1 - step(0.27, d); band = mix(rgb(0.85,0.55,0.3), rgb(0.95,0.8,0.55), stripes(dy*14 + 0.4*fbm(vec3(u*6, v*30, 2), 3), 0.5)); band = band*(0.45 + 0.55*clamp(1 - (dx + 0.2)*1.6 - dy*0.5, 0, 1)); c = mix(c, band, pl); ring = step(0.33, sqrt(dx*dx + dy*dy*28))*(1 - step(0.42, sqrt(dx*dx + dy*dy*28)))*(1 - pl*step(0, dy)); c = mix(c, rgb(0.8,0.72,0.55), ring*0.85); title = step(0.06, v)*(1 - step(0.14, v))*step(0.15, u)*(1 - step(0.85, u)); c = mix(c, rgb(0.95,0.6,0.2), title*stripes(u*30, 0.55)); color = c; rough = 0.35", res=1024) | move(0.48, -0.46, -1.5) | rot(0, 0, 90) | move(0.984, -0.45, 1.5)
+
+# ---------- window, blinds and the city outside ----------
+win_frame = box(0.8, 0.08, 0.96, at=(-0.55, 0.5, 1.46)) | cut(box(0.7, 0.2, 0.86, at=(-0.55, 0.5, 1.46))) | add(box(0.03, 0.05, 0.86, at=(-0.55, 0.5, 1.46))) | add(box(0.86, 0.12, 0.03, at=(-0.55, 0.46, 0.99))) | mat("window_frame", color=(0.5,0.5,0.44), roughness=0.6)
+win_glass = box(0.7, 0.006, 0.86, at=(-0.55, 0.52, 1.46)) | mat("window_glass", color=(0.75,0.85,0.75,0.25), roughness=0.05, transmission=0.85)
+blinds = [box(0.7, 0.032, 0.0025) | rot(-35, 0, 0) | move(-0.55, 0.455, 1.5 + 0.028*i) for i in range(15)] | add(box(0.72, 0.04, 0.03, at=(-0.55, 0.455, 1.9))) | mat("blinds", color=(0.75,0.74,0.66), roughness=0.55)
+blind_cord = tube([(-0.25, 0.44, 1.9), (-0.25, 0.44, 1.2)], r=0.0015) | mat("cord", color=(0.8,0.8,0.75), roughness=0.7)
+city = box(3.4, 0.02, 2.6, z0=0.0, at=(-0.55, 1.3, 0)) | paint(expr="u = (x + 2.25)/3.4; v = z/2.6; sky = mix(rgb(0.34,0.36,0.16), rgb(0.02,0.035,0.03), smoothstep(0.32, 0.95, v)); haze = fbm(vec3(u*4, v*6, 5), 4); sky = sky*(0.75 + 0.5*haze); col = floor(u*34); hgt = 0.3 + 0.38*fract(sin(col*91.3)*437.58) + 0.12*fract(sin(col*17.1)*93.7); bld = 1 - step(hgt, v); wx = fract(u*34*7); wz = fract(v*95); cell = floor(u*34*7)*13.7 + floor(v*95)*71.3; lit = step(0.62, fract(sin(cell)*43758.5)); win = step(0.25, wx)*(1 - step(0.75, wx))*step(0.3, wz)*(1 - step(0.8, wz))*lit; wcol = mix(rgb(1.0,0.82,0.42), rgb(0.75,0.95,0.55), fract(sin(cell*3.1)*921.7)); facade = mix(rgb(0.03,0.04,0.035), rgb(0.06,0.07,0.05), fract(sin(col*7.7)*311.3)); c = mix(sky, facade + win*wcol, bld); color = c; glow = mix(sky*1.4, win*wcol*2.2, bld); rough = 1", res=1024)
+street_glow = sphere(0.05, segs=16, at=(-0.95, 1.25, 0.95)) | mat("sodium_lamp", color=(1,0.85,0.4), emissive=(1,0.78,0.3), emissive_strength=30)
+
+# ---------- desk lamp ----------
+lamp_base = cyl(0.07, 0.022, segs=48, at=(-0.62, 0.28, 0.75)) | bevel(top_rim, 0.008, segs=2) | mat("lamp_metal", color=(0.12,0.14,0.12), metallic=0.7, roughness=0.35)
+lamp_arm = tube([(-0.62, 0.28, 0.77), (-0.64, 0.3, 1.05), (-0.62, 0.24, 1.2), (-0.6, 0.19, 1.19)], r=0.007) | mat("lamp_metal2", color=(0.12,0.14,0.12), metallic=0.7, roughness=0.35)
+lamp_shade = revolve([(0.0, 0.0), (0.035, 0.0), (0.075, -0.085), (0.071, -0.085), (0.031, -0.004), (0.0, -0.004)], segs=64) | rot(-25, 0, 0) | move(-0.6, 0.18, 1.2) | mat("lamp_shade", color=(0.1,0.3,0.16), metallic=0.5, roughness=0.3)
+lamp_bulb = sphere(0.028, segs=24, at=(-0.6, 0.165, 1.155)) | mat("bulb", color=(1,0.9,0.7), emissive=(1,0.82,0.55), emissive_strength=25)
+
+# ---------- late-night clutter ----------
+can_a = revolve(smooth_profile([(0.0, 0.0), (0.028, 0.0), (0.033, 0.012), (0.033, 0.11), (0.027, 0.122), (0.0, 0.122)], segs=4), segs=48) | move(-0.37, -0.17, 0.75) | paint(res=256, expr="b = step(0.8, z) * (1 - step(0.84, z)); color = mix(rgb(0.1,0.55,0.18), rgb(0.85,0.85,0.8), b); metal = 0.8; rough = 0.3")
+can_b = revolve(smooth_profile([(0.0, 0.0), (0.028, 0.0), (0.033, 0.012), (0.033, 0.11), (0.027, 0.122), (0.0, 0.122)], segs=4), segs=48) | rot(90, 0, 70) | move(0.16, 0.24, 0.783) | paint(res=256, expr="color = mix(rgb(0.08,0.45,0.15), rgb(0.85,0.85,0.8), stripes(x*40, 0.2)); metal = 0.8; rough = 0.3")
+
+camera(at=(-1.15, -2.1, 1.55), look=(-0.1, -0.1, 1.0), fov=45)
+light("point", at=(0, -0.32, 1.0), color=(0.62,0.78,1.0), intensity=35)
+light("spot", at=(-0.62, 0.2, 1.17), look=(-0.5, -0.05, 0.75), color=(1.0,0.8,0.48), intensity=45, angle=55)
+light("point", at=(-0.55, 0.95, 1.55), color=(0.72,0.85,0.32), intensity=120)

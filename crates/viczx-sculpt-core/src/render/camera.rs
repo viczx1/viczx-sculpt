@@ -47,12 +47,22 @@ impl Frame {
                 return Err("supply one positive ortho_height or fov_y_degrees in (0, 180)".into())
             }
         };
-        let near = direction.len() * 1e-4;
+        // Near plane at 2% of the view distance. The edge pass compares depths with a fixed tolerance in
+        // buffer units, so a near plane much closer than this squeezes the whole scene into a sliver of
+        // the depth range and hidden edges show through solid surfaces.
+        let near = direction.len() * 0.02;
         let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        // The range covers vertices in front of the near plane; geometry clipped at the near plane
+        // lands a little before it, which the buffer handles as negative depth.
         for &p in &mesh.verts {
-            let d = (p - eye).dot(axes.fwd).max(near);
-            lo = lo.min(d);
-            hi = hi.max(d);
+            let d = (p - eye).dot(axes.fwd);
+            if d > near {
+                lo = lo.min(d);
+                hi = hi.max(d);
+            }
+        }
+        if !lo.is_finite() {
+            (lo, hi) = (near, near * 2.0);
         }
         if perspective {
             // Negative reciprocal eye distance interpolates linearly on screen.

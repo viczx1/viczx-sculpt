@@ -1,0 +1,74 @@
+# Rainy night alley: brick walls, wet asphalt with puddles, a pink and cyan "NOODLES 24H" sign,
+# fire escape, AC unit, dumpster, crates, trash bags, street lamp, cables, back door and a steam vent.
+units("m")
+
+# ---------- ground and walls ----------
+ground = box(4.5, 12, 0.2, z0=-0.2, at=(0, 0, 0)) | paint(expr="pud = smoothstep(0.52, 0.6, fbm(vec3(p.x*0.9, p.y*0.9, 0), 4)); a = fbm(p*18, 3); color = mix(rgb(0.07,0.07,0.08)*(0.8 + 0.2*a), rgb(0.01,0.02,0.04), pud); rough = mix(0.85, 0.04, pud); height = 0.002*noise(p*40)*(1 - pud)", res=1024)
+_brick_side = "fy = fract(p.z*14); fx = fract(p.y*7 + 0.5*floor(p.z*14)); m = max(1 - step(0.14, fy), 1 - step(0.08, fx)); t = fbm(p*8, 3); brick = mix(rgb(0.45,0.18,0.12), rgb(0.58,0.27,0.17), t); color = mix(brick, rgb(0.6,0.58,0.52), m); wet = 1 - smoothstep(0.0, 1.4, p.z); color = color*(1 - 0.45*wet); rough = 0.85 - 0.6*wet; height = 0.004*(1 - m)*t"
+_brick_back = "fy = fract(p.z*14); fx = fract(p.x*7 + 0.5*floor(p.z*14)); m = max(1 - step(0.14, fy), 1 - step(0.08, fx)); t = fbm(p*8, 3); brick = mix(rgb(0.45,0.18,0.12), rgb(0.58,0.27,0.17), t); color = mix(brick, rgb(0.6,0.58,0.52), m); wet = 1 - smoothstep(0.0, 1.4, p.z); color = color*(1 - 0.45*wet); rough = 0.85 - 0.6*wet; height = 0.004*(1 - m)*t"
+wall_left = box(0.5, 12, 8, z0=0, at=(-2.25, 0, 0)) | paint(expr=_brick_side, res=1024)
+wall_right = box(0.5, 12, 8, z0=0, at=(2.25, 0, 0)) | paint(expr=_brick_side, res=1024)
+wall_back = box(4.5, 0.5, 9, z0=0, at=(0, 6.25, 0)) | paint(expr=_brick_back, res=512)
+cornice_l = box(0.7, 12, 0.25, z0=7.9, at=(-2.25, 0, 0)) | bevel(all, 0.03, segs=2) | mat("cornice", color=(0.3,0.22,0.2), roughness=0.8)
+cornice_r = box(0.7, 12, 0.25, z0=7.9, at=(2.25, 0, 0)) | bevel(all, 0.03, segs=2) | mat("cornice2", color=(0.3,0.22,0.2), roughness=0.8)
+
+# ---------- neon sign on the back wall ----------
+sign_board = box(4.0, 0.1, 1.9, z0=2.8, at=(0, 5.95, 0)) | bevel(all, 0.03, segs=2) | mat("sign_board", color=(0.05,0.05,0.06), roughness=0.4)
+neon_pink = text3d("NOODLES", height=0.4, depth=0.06) | rot(90, 0, 0) | move(-0.85, 5.88, 3.9) | mat("neon_pink", color=(1,0.2,0.6), emissive=(1,0.15,0.55), emissive_strength=6)
+neon_cyan = text3d("24H", height=0.4, depth=0.06) | rot(90, 0, 0) | move(1.2, 5.88, 3.9) | mat("neon_cyan", color=(0.3,1,1), emissive=(0.2,0.95,1), emissive_strength=6)
+neon_bar = tube([(-1.8, 5.85, 3.2), (1.8, 5.85, 3.2)], r=0.03) | mat("neon_bar", color=(0.3,1,1), emissive=(0.2,0.95,1), emissive_strength=5)
+
+# ---------- fire escape on the right wall ----------
+fe_platform = box(0.8, 1.6, 0.08, z0=3.0, at=(1.6, 1.0, 0)) | bevel(all, 0.01) | paint(expr="g = step(0.5, fract(p.x*30)) * step(0.5, fract(p.y*30)); color = mix(rgb(0.1,0.1,0.11), rgb(0.2,0.2,0.22), g); metal = 0.8; rough = 0.5", res=256)
+fe_rail_y = tube([(1.2, 0.2, 3.6), (1.2, 1.8, 3.6)], r=0.02) | mat("fe_metal", color=(0.12,0.12,0.13), metallic=0.8, roughness=0.4)
+fe_rail_x = tube([(1.2, 1.8, 3.6), (2.0, 1.8, 3.6)], r=0.02) | mat("fe_metal2", color=(0.12,0.12,0.13), metallic=0.8, roughness=0.4)
+fe_posts = [cyl(0.018, 0.52, segs=8, z0=3.08, at=(1.2, y, 0)) for y in [0.2, 1.8]] | mat("fe_post", color=(0.12,0.12,0.13), metallic=0.8, roughness=0.4)
+fe_brackets = [box(0.6, 0.04, 0.04, z0=2.9, at=(1.7, y, 0)) | bevel(all, 0.005) for y in [0.6, 1.4]] | mat("fe_brk", color=(0.1,0.1,0.11), metallic=0.8, roughness=0.5)
+ladder_rails = [tube([(x, -0.1, 0.2), (x, -0.1, 3.0)], r=0.02) for x in [1.35, 1.85]] | mat("ladder", color=(0.12,0.12,0.13), metallic=0.8, roughness=0.4)
+ladder_rungs = [box(0.5, 0.03, 0.03, z0=z, at=(1.6, -0.1, 0)) | bevel(all, 0.004) for z in [0.4, 0.8, 1.2, 1.6, 2.0, 2.4, 2.8]] | mat("rung", color=(0.12,0.12,0.13), metallic=0.8, roughness=0.4)
+
+# ---------- AC unit on the left wall ----------
+ac_body = box(0.6, 0.9, 0.5, z0=2.0, at=(-1.85, -2.5, 0)) | bevel(all, 0.025, segs=2) | paint(expr="color = mix(rgb(0.72,0.72,0.7), rgb(0.6,0.6,0.58), fbm(p*20, 3)); rough = 0.5; metal = 0.3", res=256)
+ac_grille = cyl(0.22, 0.02, segs=32, axis="x", at=(-1.52, -2.5, 2.25)) | cut(cyl(0.14, 0.04, segs=24, axis="x", at=(-1.52, -2.5, 2.25))) | mat("ac_grille", color=(0.2,0.2,0.2), metallic=0.6, roughness=0.5)
+ac_bars = [box(0.02, 0.02, 0.44, z0=2.02, at=(-1.5, y, 0)) for y in [-2.7, -2.5, -2.3]] | mat("ac_bars", color=(0.25,0.25,0.25), metallic=0.5, roughness=0.5)
+ac_pipe = tube([(-1.85, -2.5, 1.6), (-1.85, -2.5, 2.0)], r=0.03) | mat("ac_pipe", color=(0.1,0.1,0.1), roughness=0.6)
+
+# ---------- dumpster against the left wall ----------
+dumpster = box(1.7, 1.0, 1.0, z0=0.05, at=(-1.15, 3.0, 0)) | bevel(vertical, 0.03, segs=2) | cut(box(1.6, 0.9, 0.9, z0=0.15, at=(-1.15, 3.0, 0))) | paint(expr="ribs = stripes(z*10, 0.3); color = mix(rgb(0.1,0.3,0.15), rgb(0.07,0.2,0.1), ribs); rough = 0.55 + 0.2*fbm(p*12, 3); metal = 0.3; height = 0.003*ribs", res=512)
+dumpster_lid = box(1.75, 1.05, 0.06, z0=1.05, at=(-1.15, 3.0, 0)) | bevel(all, 0.015) | paint(expr="color = mix(rgb(0.12,0.34,0.18), rgb(0.08,0.24,0.12), fbm(p*8, 3)); rough = 0.6", res=256)
+dumpster_wheels = [cyl(0.06, 0.05, segs=16, axis="x", at=(x, 3.45, 0.06)) for x in [-1.8, -0.5]] | mat("wheel", color=(0.05,0.05,0.05), roughness=0.8)
+
+# ---------- crates and trash bags ----------
+crate_a = box(0.7, 0.7, 0.7, z0=0, at=(1.5, -2.6, 0)) | bevel(all, 0.015, segs=2) | paint(expr="color = mix(rgb(0.55,0.4,0.22), rgb(0.4,0.27,0.14), stripes(z*8, 0.5)); rough = 0.7; height = 0.001*stripes(z*8, 0.5)", res=256)
+crate_b = box(0.6, 0.6, 0.6, z0=0.7, at=(1.5, -2.6, 0)) | bevel(all, 0.015, segs=2) | paint(expr="color = mix(rgb(0.5,0.36,0.2), rgb(0.36,0.24,0.12), stripes(x*8, 0.5)); rough = 0.7", res=256)
+crate_c = box(0.5, 0.5, 0.5, z0=0, at=(0.6, -3.4, 0)) | bevel(all, 0.012, segs=2) | paint(expr="color = mix(rgb(0.6,0.45,0.25), rgb(0.42,0.3,0.16), stripes(y*8, 0.5)); rough = 0.7", res=256)
+bag_1 = sphere(0.32, segs=24, rings=12, at=(0.2, -2.0, 0.28)) | displace(expr="height = 0.03*noise(p*6)", subdiv=2) | mat("bag", color=(0.04,0.04,0.05), roughness=0.2)
+bag_2 = sphere(0.28, segs=24, rings=12, at=(-0.2, -2.2, 0.24)) | displace(expr="height = 0.03*noise(p*6)", subdiv=2) | mat("bag2", color=(0.03,0.03,0.04), roughness=0.25)
+bag_3 = sphere(0.26, segs=24, rings=12, at=(-1.2, -1.9, 0.22)) | displace(expr="height = 0.03*noise(p*6)", subdiv=2) | mat("bag3", color=(0.05,0.05,0.06), roughness=0.3)
+
+
+# ---------- street lamp ----------
+lamp_pole = cyl(0.05, 4.2, segs=16, z0=0, at=(1.7, -1.5, 0)) | mat("pole", color=(0.1,0.1,0.11), metallic=0.7, roughness=0.4)
+lamp_arm = tube([(1.7, -1.5, 4.2), (1.1, -1.5, 4.2)], r=0.03) | mat("arm", color=(0.1,0.1,0.11), metallic=0.7, roughness=0.4)
+lamp_shade = cone(0.2, 0.06, 0.2, segs=32, at=(1.05, -1.5, 3.85)) | mat("shade", color=(0.1,0.1,0.11), metallic=0.5, roughness=0.4)
+lamp_bulb = sphere(0.07, segs=20, at=(1.05, -1.5, 3.82)) | mat("bulb", color=(1,0.9,0.7), emissive=(1,0.8,0.5), emissive_strength=20)
+
+# ---------- cables strung between walls ----------
+cable_1 = tube([(-2.0, -4, 3.6), (0, -3.8, 3.3), (2.0, -4, 3.6)], r=0.012) | mat("cable", color=(0.03,0.03,0.03), roughness=0.6)
+cable_2 = tube([(-2.0, 1, 3.0), (0, 0.8, 2.7), (2.0, 1, 3.0)], r=0.012) | mat("cable2", color=(0.03,0.03,0.03), roughness=0.6)
+
+# ---------- back door with a lit window on the right wall ----------
+door = box(0.06, 1.0, 2.1, z0=0, at=(1.96, -4.5, 0)) | bevel(all, 0.01) | paint(expr="color = mix(rgb(0.1,0.25,0.2), rgb(0.07,0.17,0.14), stripes(y*6, 0.5)); rough = 0.6", res=256)
+door_window = box(0.02, 0.36, 0.5, z0=1.4, at=(1.92, -4.5, 0)) | mat("door_window", color=(1,0.8,0.5), emissive=(1,0.7,0.35), emissive_strength=3)
+door_handle = sphere(0.025, segs=16, at=(1.9, -4.85, 1.0)) | mat("handle", color=(0.7,0.6,0.3), metallic=1, roughness=0.3)
+
+# ---------- steam vent in the road ----------
+vent_grate = cyl(0.35, 0.03, segs=24, z0=0, at=(0.2, 0.8, 0)) | cut(cyl(0.25, 0.05, segs=16, z0=-0.01, at=(0.2, 0.8, 0))) | mat("grate", color=(0.1,0.1,0.1), metallic=0.7, roughness=0.5)
+steam_1 = sphere(0.25, segs=20, at=(0.2, 0.8, 0.5)) | mat("steam", color=(0.9,0.9,0.95), alpha=0.25, transmission=0.5, roughness=0.9)
+steam_2 = sphere(0.2, segs=20, at=(0.25, 0.75, 0.95)) | mat("steam2", color=(0.9,0.9,0.95), alpha=0.2, transmission=0.5, roughness=0.9)
+
+# ---------- lights and camera ----------
+camera(at=(-0.3, -8.5, 1.7), look=(0, 1.5, 2.0), fov=50)
+light("point", at=(0, 5.2, 2.8), color=(1.0, 0.25, 0.65), intensity=200)
+light("point", at=(0.9, 5.2, 2.2), color=(0.3, 0.9, 1.0), intensity=150)
+light("point", at=(1.05, -1.5, 3.7), color=(1.0, 0.8, 0.5), intensity=120)

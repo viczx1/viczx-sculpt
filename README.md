@@ -12,16 +12,31 @@ rigs and animates models, and exports glTF/GLB, OBJ, STL, 3MF, STEP and DXF file
 Unity, Unreal, slicers and CAD tools. It needs no GPU and no Blender install.
 
 <p align="center">
-  <img src="assets/showcase/fox_blender.png" width="32%" alt="A sitting fox with fur texture on a grassy disc, opened in Blender">
-  <img src="assets/showcase/tree.png" width="32%" alt="A tree with a bark trunk and a leafy canopy on a dirt base">
-  <img src="assets/showcase/chest.png" width="32%" alt="A wooden treasure chest with metal bands and a gold lock on a tiled floor">
-  <img src="assets/showcase/vase.png" width="32%" alt="A blue and white glazed jug with a handle and spout on a wooden board">
-  <img src="assets/showcase/landscape.png" width="32%" alt="A square of grassy rolling ground with soil sides and four boulders">
-  <img src="assets/showcase/textures.png" width="32%" alt="Nineteen balls, each showing a different procedural texture">
+  <img src="assets/showcase/retro_pc_night.jpg" width="96%" alt="A dark bedroom at night in a green haze: a beige CRT computer glows on a wooden desk beside a lamp, with city lights through the window blinds">
+</p>
+<p align="center"><b><a href="https://viczx1.github.io/viczx-sculpt/rooms/retro-pc/">Walk around this room in your browser</a></b></p>
+
+Every object in that room, from the keyboard keys and the ball mouse to the desktop on the CRT and the city
+through the blinds, comes from one 150-line script, [`examples/retro_pc/retro_pc.vzs`](examples/retro_pc/retro_pc.vzs).
+viczx-sculpt makes the geometry and paints every texture with formulas; the browser viewer adds the night grade.
+
+<p align="center">
+  <img src="assets/showcase/retro_pc_flythrough.gif" width="96%" alt="The camera glides through the same room in daylight colours: across the desk, up to the CRT screen, over to the window and back">
 </p>
 
-Every picture above is one short script in [`examples/`](examples). The fox was opened in Blender; the others
-come from the built-in preview renderer.
+## Four more scenes, one script each
+
+<p align="center">
+  <img src="assets/showcase/kitchen.png" width="48%" alt="A kitchen counter with wooden cabinets, a stove with an orange kettle, a sink, mugs and a fruit bowl under a pendant lamp and a window">
+  <img src="assets/showcase/zen_garden.png" width="48%" alt="A raked gravel garden with mossy rocks, a stone lantern, a red maple, a bamboo fence, stepping stones, a koi pond and a wooden deck">
+  <img src="assets/showcase/neon_alley.png" width="48%" alt="A brick alley with a NOODLES 24H sign, a fire escape ladder, an air-conditioning unit, a dumpster and crates">
+  <img src="assets/showcase/garage.png" width="48%" alt="A garage workshop with a pegboard of tools, a workbench with a vice, a red tool chest, a bicycle, tyres and shelves of paint cans">
+</p>
+
+Kitchen, zen garden, neon alley and garage: each is one file in [`examples/environments/`](examples/environments),
+built and checked watertight with `viczx-sculpt eval --strict --scene`, and rendered here by the built-in renderer
+(no GPU). The fly-through above is the same renderer: give `--camera` a few key positions and a `.gif` and it
+animates the path.
 
 It handles precise mechanical parts and organic models alike: smooth creatures, painted textures, rigs
 and game assets. See [What it adds](#what-it-adds).
@@ -46,17 +61,6 @@ viczx-sculpt eval --scene --out fox.glb --render fox.png fox.vzs
 `paint` puts a texture on it that ends up in the `.glb`. The full fox, with legs and tail, is
 [`examples/creature.vzs`](examples/creature.vzs).
 
-## Same prompt, different result
-
-<p align="center">
-  <img src="assets/showcase/comparison_baseline_vs_viczx.png" width="90%" alt="Three columns of a cat, a potted cactus and a sword. Left: made from separate glued shapes. Middle and right: the cat and cactus are single smooth sculpted forms, the right-hand cat textured">
-</p>
-
-The same three requests ("a sitting cat", "a potted cactus", "a sword"), given to the same AI model (Claude Haiku)
-with each version's guide. Left: the original engine, where the cat is balls and tubes glued together. Middle and
-right: viczx-sculpt, where the cat is one sculpted form, textured in the latest run. It still isn't perfect (this
-cat has no face yet), but it is a model rather than a pile of shapes.
-
 ## Animals in one line, any object with general tools
 
 <p align="center">
@@ -64,6 +68,7 @@ cat has no face yet), but it is a model rather than a pile of shapes.
   <img src="assets/showcase/water_bottle.png" width="48%" alt="A translucent blue reusable water bottle with grip ribs and a knurled cap, from four sides">
   <img src="assets/showcase/creatures_standing.png" width="48%" alt="The same four animals standing: a striped tabby cat, a tuxedo kitten, a golden dog and a dalmatian puppy">
   <img src="assets/showcase/turntable_cat.gif" width="30%" alt="An orange tabby cat turning slowly on a turntable">
+  <img src="assets/showcase/recipes.png" width="66%" alt="Eight everyday objects: a mug, a water bottle, a chair, a teapot, a pine tree, a sword, a snowman and a ringed planet">
 </p>
 
 `creature("cat", coat="orange_tabby")` builds a sitting cat, kitten, dog or puppy from proven proportions, with a real
