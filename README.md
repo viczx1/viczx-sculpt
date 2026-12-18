@@ -155,6 +155,11 @@ The core language reference is under 300 words: run `viczx-sculpt spec`, or read
 | Raising the size limits for big meshes | `--max-faces`, `--max-import-mb` |
 | Fonts, helical gears, hull and offset, DXF, turntables | `text3d(font=)`, `gear(helix=)`, `hull()`, `offset2d()`, `.dxf`, `--turntable` |
 | Boolean cuts that used to leave holes | retried automatically |
+| Scattering copies over a surface | `scatter(rock, on=ground, n=30)` |
+| Buildings | `wall(openings=[...])`, `roof()`, `column()`, `arch()`, `stairs()` |
+| People | `human(pose="stand"\|"sit"\|"t")` |
+| 30 ready-made everyday objects | [`examples/recipes/`](examples/recipes) |
+| Try it in the browser, nothing to install | [playground](https://viczx1.github.io/viczx-sculpt/) |
 
 The full change list is in [NOTICE.md](NOTICE.md).
 

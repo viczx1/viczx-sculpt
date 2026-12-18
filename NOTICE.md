@@ -70,3 +70,8 @@ Rebuild it with `npm run build:wasm` (needs the wasm32 target) before publishing
 ## Changes in 0.9.0
 
 - Script files now use the `.vzs` extension (old script files still open). Leftover upstream names, links and sample metadata were removed; the credit above stays.
+- `scatter(item, on=..., n=, seed=, mask=)` places copies across a surface (rocks, grass, rivets).
+- Building kit: `column`, `arch`, `wall(openings=[...])`, `roof(style="gable"|"hip")`.
+- `human(height, build, pose="stand"|"sit"|"t")`: a smooth base figure to refine.
+- 30 everyday recipes in `examples/recipes/`, each checked by a test.
+- A browser playground (`docs/playground/`), deployed to GitHub Pages by `.github/workflows/pages.yml`.

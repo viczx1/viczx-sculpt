@@ -91,7 +91,12 @@ fn human_is_a_single_watertight_figure_of_the_requested_height() {
         assert!(MeshInvariants::compute(m).watertight, "human {pose} not watertight");
         let (lo, hi) = extent(m);
         let height = hi.z - lo.z;
-        assert!((height - 1.8).abs() < 0.12, "human {pose} height {height}");
+        if pose == "sit" {
+            // Seated: the pelvis drops to chair height, so the figure is about three quarters as tall.
+            assert!((1.2..1.5).contains(&height), "human sit height {height}");
+        } else {
+            assert!((height - 1.8).abs() < 0.12, "human {pose} height {height}");
+        }
         if pose == "t" {
             assert!(hi.x - lo.x > 1.2, "T pose should have wide arms");
         }

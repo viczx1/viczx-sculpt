@@ -1,0 +1,30 @@
+   Compiling proc-macro2 v1.0.107
+   Compiling unicode-ident v1.0.27
+   Compiling quote v1.0.47
+   Compiling simd-adler32 v0.3.10
+   Compiling serde_core v1.0.229
+   Compiling adler2 v2.0.1
+   Compiling crc32fast v1.5.6
+   Compiling zmij v1.0.23
+   Compiling serde v1.0.229
+   Compiling cfg-if v1.0.5
+   Compiling serde_json v1.0.154
+   Compiling thiserror v2.0.21
+   Compiling itoa v1.0.19
+   Compiling bitflags v2.13.2
+   Compiling memchr v2.8.3
+   Compiling jpeg-decoder v0.3.2
+   Compiling ttf-parser v0.25.1
+   Compiling miniz_oxide v0.9.1
+   Compiling fdeflate v0.3.7
+   Compiling miniz_oxide v0.8.9
+   Compiling flate2 v1.1.11
+   Compiling png v0.18.1
+   Compiling syn v3.0.10
+   Compiling serde_derive v1.0.229
+   Compiling thiserror-impl v2.0.21
+   Compiling smallvec v1.16.6
+   Compiling viczx-sculpt-core v0.7.0 (D:\viczx-sculpt\.claude\worktrees\agent-a7706db20da044429\crates\viczx-sculpt-core)
+   Compiling viczx-sculpt-lang v0.7.0 (D:\viczx-sculpt\.claude\worktrees\agent-a7706db20da044429\crates\viczx-sculpt-lang)
+   Compiling viczx-sculpt-cli v0.7.0 (D:\viczx-sculpt\.claude\worktrees\agent-a7706db20da044429\crates\viczx-sculpt-cli)
+    Finished `release` profile [optimized] target(s) in 4m 00s

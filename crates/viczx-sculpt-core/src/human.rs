@@ -42,43 +42,49 @@ pub fn human(height: f64, build: &str, pose: &str, op_id: u32) -> Result<PolyMes
     let p = |x: f64, y: f64, z: f64| Vec3::new(x * h, y * h, z * h);
     let r = |v: f64| v * h * bk;
 
-    let mut limbs: Vec<Vec<(Vec3, f64)>> = Vec::new();
-    // Torso and neck: pelvis up to the shoulder line.
-    limbs.push(vec![(p(0.0, 0.0, 0.50), r(0.105)), (p(0.0, 0.0, 0.63), r(0.095)), (p(0.0, 0.0, 0.75), r(0.115)), (p(0.0, 0.0, 0.83), r(0.085))]);
-    limbs.push(vec![(p(0.0, 0.0, 0.83), r(0.05)), (p(0.0, 0.005, 0.90), r(0.045))]);
-    // Chest and hips are flatter than they are deep; a second, forward-shifted ring thickens the front.
-    limbs.push(vec![(p(0.0, 0.03, 0.72), r(0.09)), (p(0.0, 0.03, 0.80), r(0.08))]);
-    // Nose.
-    limbs.push(vec![(p(0.0, 0.062, 0.945), r(0.012)), (p(0.0, 0.084, 0.928), r(0.011))]);
+    // Seated figures drop the whole upper body to chair height; feet stay on the floor.
+    let drop = if matches!(pose, Pose::Sit) { 0.23 } else { 0.0 };
+    let u = |x: f64, y: f64, z: f64| p(x, y, z - drop);
+    let rl = |v: f64| v * h * bk.sqrt();
+
+    // Torso, neck, chest depth, shoulder and hip bars (for width), nose.
+    let mut limbs: Vec<Vec<(Vec3, f64)>> = vec![
+        vec![(u(0.0, 0.0, 0.50), r(0.11)), (u(0.0, 0.0, 0.62), r(0.092)), (u(0.0, 0.0, 0.74), r(0.115)), (u(0.0, 0.0, 0.82), r(0.09))],
+        vec![(u(0.0, 0.0, 0.83), rl(0.048)), (u(0.0, 0.005, 0.90), rl(0.044))],
+        vec![(u(0.0, 0.03, 0.71), r(0.09)), (u(0.0, 0.03, 0.79), r(0.08))],
+        vec![(u(-0.15, 0.0, 0.805), rl(0.058)), (u(0.15, 0.0, 0.805), rl(0.058))],
+        vec![(u(-0.085, 0.0, 0.50), r(0.085)), (u(0.085, 0.0, 0.50), r(0.085))],
+        vec![(u(0.0, 0.062, 0.945), r(0.012)), (u(0.0, 0.084, 0.928), r(0.011))],
+    ];
 
     for sx in [-1.0, 1.0] {
         let x = |v: f64| sx * v;
         // Arm: shoulder, elbow, wrist, fingertips.
         let (elbow, wrist, tip) = match pose {
-            Pose::T => (p(x(0.38), 0.0, 0.81), p(x(0.58), 0.0, 0.81), p(x(0.66), 0.0, 0.81)),
-            Pose::Sit => (p(x(0.20), 0.06, 0.60), p(x(0.17), 0.20, 0.50), p(x(0.16), 0.25, 0.47)),
-            Pose::Stand => (p(x(0.21), 0.0, 0.60), p(x(0.21), 0.02, 0.46), p(x(0.22), 0.05, 0.36)),
+            Pose::T => (u(x(0.38), 0.0, 0.81), u(x(0.58), 0.0, 0.81), u(x(0.66), 0.0, 0.81)),
+            Pose::Sit => (u(x(0.20), 0.06, 0.60), u(x(0.15), 0.22, 0.52), u(x(0.13), 0.28, 0.51)),
+            Pose::Stand => (u(x(0.21), 0.0, 0.60), u(x(0.21), 0.02, 0.46), u(x(0.22), 0.05, 0.37)),
         };
-        let shoulder = p(x(0.15), 0.0, 0.81);
-        limbs.push(vec![(shoulder, r(0.05)), (elbow, r(0.042)), (wrist, r(0.03))]);
-        limbs.push(vec![(wrist, r(0.03)), (tip, r(0.03))]);
+        let shoulder = u(x(0.16), 0.0, 0.80);
+        limbs.push(vec![(shoulder, rl(0.05)), (elbow, rl(0.038)), (wrist, rl(0.028))]);
+        limbs.push(vec![(wrist, rl(0.03)), (tip, rl(0.026))]);
 
-        // Leg: hip, knee, ankle, toes.
-        let hip = p(x(0.09), 0.0, 0.50);
-        let (knee, ankle, toe) = match pose {
-            Pose::Sit => (p(x(0.09), 0.25, 0.48), p(x(0.09), 0.25, 0.05), p(x(0.09), 0.37, 0.02)),
-            _ => (p(x(0.09), 0.0, 0.27), p(x(0.09), 0.0, 0.05), p(x(0.09), 0.13, 0.02)),
+        // Leg: hip, thigh, knee, calf, ankle, toes.
+        let hip = u(x(0.09), 0.0, 0.50);
+        let (thigh, knee, calf, ankle, toe) = match pose {
+            Pose::Sit => (p(x(0.09), 0.12, 0.275), p(x(0.09), 0.25, 0.27), p(x(0.09), 0.26, 0.17), p(x(0.09), 0.25, 0.05), p(x(0.09), 0.37, 0.02)),
+            _ => (p(x(0.09), 0.0, 0.40), p(x(0.085), 0.0, 0.27), p(x(0.085), -0.01, 0.17), p(x(0.085), 0.0, 0.05), p(x(0.085), 0.13, 0.02)),
         };
-        limbs.push(vec![(hip, r(0.075)), (knee, r(0.05)), (ankle, r(0.035))]);
-        limbs.push(vec![(ankle, r(0.035)), (toe, r(0.03))]);
+        limbs.push(vec![(hip, rl(0.078)), (thigh, rl(0.07)), (knee, rl(0.048)), (calf, rl(0.05)), (ankle, rl(0.033))]);
+        limbs.push(vec![(ankle, rl(0.035)), (toe, rl(0.03))]);
     }
 
     let mut head = make_sphere(0.068 * h * bk.sqrt(), 24, 16, op_id);
-    head.translate(p(0.0, 0.0, 0.935));
+    head.translate(u(0.0, 0.0, 0.935));
     let mut eyes = Vec::new();
     for sx in [-1.0, 1.0] {
         let mut e = make_sphere(0.013 * h, 10, 8, op_id);
-        e.translate(p(sx * 0.027, 0.058, 0.948));
+        e.translate(u(sx * 0.027, 0.058, 0.948));
         eyes.push(e);
     }
 

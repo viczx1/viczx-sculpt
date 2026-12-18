@@ -233,7 +233,7 @@ dependencies = [
 
 [[package]]
 name = "viczx-sculpt-cli"
-version = "0.7.0"
+version = "0.9.0"
 dependencies = [
  "serde_json",
  "viczx-sculpt-core",
@@ -242,7 +242,7 @@ dependencies = [
 
 [[package]]
 name = "viczx-sculpt-core"
-version = "0.7.0"
+version = "0.9.0"
 dependencies = [
  "jpeg-decoder",
  "png",
@@ -255,7 +255,7 @@ dependencies = [
 
 [[package]]
 name = "viczx-sculpt-lang"
-version = "0.7.0"
+version = "0.9.0"
 dependencies = [
  "serde_json",
  "viczx-sculpt-core",
@@ -263,7 +263,7 @@ dependencies = [
 
 [[package]]
 name = "viczx-sculpt-mcp"
-version = "0.7.0"
+version = "0.9.0"
 dependencies = [
  "serde_json",
  "viczx-sculpt-core",
@@ -283,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "viczx-sculpt-server"
-version = "0.7.0"
+version = "0.9.0"
 dependencies = [
  "serde_json",
  "viczx-sculpt-core",
@@ -292,7 +292,7 @@ dependencies = [
 
 [[package]]
 name = "viczx-sculpt-wasm"
-version = "0.7.0"
+version = "0.9.0"
 dependencies = [
  "serde_json",
  "viczx-sculpt-core",

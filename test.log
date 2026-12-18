@@ -1,0 +1,33 @@
+   Compiling viczx-sculpt-lang v0.7.0 (D:\viczx-sculpt\.claude\worktrees\agent-a7706db20da044429\crates\viczx-sculpt-lang)
+    Finished `release` profile [optimized] target(s) in 1m 23s
+     Running tests\v09_features.rs (target\release\deps\v09_features-cf4eab6e4cbd3c9d.exe)
+
+running 6 tests
+test gable_and_hip_roofs_are_watertight ... ok
+test wall_with_door_and_window_is_watertight ... ok
+test arch_block_is_watertight_and_sized ... ok
+test scatter_places_copies_on_the_top_face_deterministically ... FAILED
+test column_is_watertight_and_sized ... FAILED
+test human_is_a_single_watertight_figure_of_the_requested_height ... ok
+
+failures:
+
+---- scatter_places_copies_on_the_top_face_deterministically stdout ----
+
+thread 'scatter_places_copies_on_the_top_face_deterministically' (20184) panicked at crates\viczx-sculpt-lang\tests\v09_features.rs:76:24:
+called `Result::unwrap()` on an `Err` value: "line 3: invariant violation on 'rocks': overlapping/self-intersecting multi-shell result (20 components overlap; use union=true or separate instances) (auto-rolled back)"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- column_is_watertight_and_sized stdout ----
+
+thread 'column_is_watertight_and_sized' (11728) panicked at crates\viczx-sculpt-lang\tests\v09_features.rs:34:9:
+size [0.72, 0.72, 3.0] != [0.6, 0.6, 3.0]
+
+
+failures:
+    column_is_watertight_and_sized
+    scatter_places_copies_on_the_top_face_deterministically
+
+test result: FAILED. 4 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.42s
+
+error: test failed, to rerun pass `-p viczx-sculpt-lang --test v09_features`
