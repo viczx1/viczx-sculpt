@@ -164,6 +164,7 @@ creature("cat"|"kitten"|"dog"|"puppy", pose="sitting"|"standing", size=1, coat=,
 Prims (at=(x,y,z)|[...], z0=Z, rot=(rx,ry,rz)):
 box(sx,sy,sz) cyl(r,h,segs=32,axis=z) [6:k*60deg] cone(r0,r1,h,segs=32) sphere(r,segs=32,rings=) torus(R,r,segs=32,rings=) pipe(ro,ri,h)
 rings([(z,rx,ry),...],n=2,segs=48,smooth=0,cap=true,round_caps=false) superellipse stations (n=2 round, 4 rounded square, 8 near square; row (z,rx,ry,n,cx,cy) varies per row) = any body; smooth_profile([(a,b),...],segs=8,closed=false) Catmull-Rom curve for revolve/loft.
+column(r,h,flutes=0,base=true) | arch(w,h,depth,thick) | wall(w,h,t,openings=[(x,z,w,h),..]) | roof(w,d,h,style="gable"|"hip") | scatter(item, on=target, n=50, seed=1, align=true, scale_min=1, scale_max=1, mask="up"|"side"|"any") | human(height=1.7, build="slim"|"average"|"heavy", pose="stand"|"sit"|"t") (single-mesh figure, z-up, feet at z=0).
 revolve([(r,z),...],segs=32) extrude2d([(x,y),...],z0,z1,holes=) loft([(z,[(x,y),...]),...],t=0) sheet([[(x,y,z),...],...],t=0.02,closed=false) gear(z,m=,h=,bore=,helix=0) (helix in degrees, 0 = straight)
 plane(sx,sy,nx=1,ny=1) and sheet(...,t=0) are OPEN single-sided surfaces (exported double-sided; not solids, cannot be used in add/cut/intersect).
 arc_tube(center=,rx=,rz=,start=-90,end=90,r=) tube([(x,y,z),...],r=) thread(r0,r1,pitch,turns) text3d("T",height=,depth=,font="path.ttf") (font= obeys load() path rules)

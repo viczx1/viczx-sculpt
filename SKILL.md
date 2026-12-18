@@ -225,6 +225,18 @@ bottle = rings([(0,0.03,0.03,2.6), (0.1,0.03,0.03,2.6), (0.2,0.03,0.03,2.6)], se
 ```
 Also verified: `jar = revolve([(0.03,0),(0.03,0.1)], segs=96) | displace(expr="height = 0.0008 * noise(p * 60)", subdiv=2)` and `label = box(0.08, 0.03, 0.001) | wrap(0.03)`. Full examples: `examples/water_bottle.vzs` and `examples/shapes_showcase.vzs`.
 
+### Architecture, scatter and people
+```viczx-sculpt
+wall(4, 3, 0.2, openings=[(0, 0, 0.9, 2.1), (1.2, 1.2, 0.6, 0.6)]) | mat("stone", color=(0.8,0.78,0.72))
+```
+- `column(r, h, flutes=0, base=true)`: round shaft on z=0, optional grooves and plinth.
+- `arch(w, h, depth, thick)`: block with a square-then-round opening; piers are `thick` wide.
+- `wall(w, h, t, openings=[(x, z, ow, oh), ...])`: `x` is the opening centre from the wall centre, `z` its sill height.
+- `roof(w, d, h, style="gable"|"hip")`: closed roof on a `w` by `d` footprint, ridge along x.
+- `scatter(item, on=ground, n=50, seed=1, align=true, scale_min=0.8, scale_max=1.2, mask="up")`: random copies on the target's area-weighted surface; returns one part of copies (not unioned). `mask` is "up", "side" or "any".
+- `human(height=1.7, build="slim"|"average"|"heavy", pose="stand"|"sit"|"t")`: one smooth blended figure with head, nose, eye sockets, hands and feet.
+- Stairs: use the existing `stairs(width, depth, height, steps)`.
+
 ### Rig and animate
 ```viczx-sculpt
 arm = cyl(0.12, 1.2, segs=24, z0=0)
