@@ -339,7 +339,7 @@ fn test_pbr_materials_spatial_queries_and_headless_png_renderer() {
     let unwrapped_str = String::from_utf8_lossy(&unwrapped_glb);
     assert!(unwrapped_str.contains("TEXCOORD_0"), "unwrapped GLB missing TEXCOORD_0 UVs");
 
-    // Verify pure-Rust <5ms headless PNG software renderer
+    // Verify the pure-Rust headless PNG software renderer stays fast
     let png_path = std::env::temp_dir().join("viczx_sculpt_preview_test.png");
     let t_r = Instant::now();
     s.render_preview(&png_path, Some("flange"), 512).unwrap();
@@ -347,8 +347,11 @@ fn test_pbr_materials_spatial_queries_and_headless_png_renderer() {
     let png_bytes = std::fs::read(&png_path).unwrap();
     assert_eq!(&png_bytes[0..8], &[137, 80, 78, 71, 13, 10, 26, 10], "invalid PNG header");
     println!("HEADLESS 512x512 QUAD-VIEW PNG RENDERED IN {render_ms:.2}ms ({} bytes)", png_bytes.len());
+    // With sun shadows, sky lighting and reflections a 512 px quad takes about 35 ms on a desktop;
+    // the limit leaves room for a loaded CI machine while still catching a real regression (the
+    // first shadow version took 570 ms).
     #[cfg(not(debug_assertions))]
-    assert!(render_ms < 50.0, "software renderer too slow: {render_ms:.2}ms");
+    assert!(render_ms < 120.0, "software renderer too slow: {render_ms:.2}ms");
     #[cfg(debug_assertions)]
     assert!(render_ms < 250.0, "software renderer too slow in debug mode: {render_ms:.2}ms");
     assert!(png_bytes.len() < 150_000, "expected compressed PNG <150 KB, got {} bytes", png_bytes.len());

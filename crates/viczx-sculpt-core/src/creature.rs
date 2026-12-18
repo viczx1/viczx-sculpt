@@ -698,7 +698,9 @@ pub fn fur(mesh: &PolyMesh, length: f64, count: usize, seed: u64, exclude: &[(Ve
     };
     // Keep off each eye (with its pupil and glint) and the nose: 2.2 radii of the face part.
     let mut avoid: Vec<(Vec3, f64)> = exclude.to_vec();
-    avoid.extend(face_clusters(mesh, &is_face).into_iter().map(|(c, r)| (c, 2.2 * r)));
+    // keep each face feature clear by its own size plus a tuft's length, so no tuft rooted
+    // beside a small feature (the nose) can lie across it
+    avoid.extend(face_clusters(mesh, &is_face).into_iter().map(|(c, r)| (c, r + (1.2 * r).max(1.2 * length))));
     // triangles that may carry tufts, with cumulative area for area-weighted sampling
     let mut tris: Vec<(usize, [Vec3; 3])> = Vec::new();
     let mut cum: Vec<f64> = Vec::new();

@@ -111,7 +111,7 @@ fn fur_is_an_open_part_with_the_requested_tufts_and_none_on_the_face() {
     let scene = build(src).expect("fur builds");
     let fur = part(&scene, "c_fur");
     assert!(fur.open_surface, "fur is an open surface");
-    assert_eq!(fur.faces.len(), 2 * 2000, "two faces per tuft");
+    assert_eq!(fur.faces.len(), 3 * 2000, "three faces per tuft (a bent blade: root plus lighter tip)");
 
     let body = part(&scene, "c");
     let face_points: Vec<Vec3> = body

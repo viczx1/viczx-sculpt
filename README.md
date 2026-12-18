@@ -63,6 +63,8 @@ cat has no face yet), but it is a model rather than a pile of shapes.
 <p align="center">
   <img src="assets/showcase/creatures.png" width="48%" alt="An orange tabby cat, a tuxedo kitten, a golden dog and a dalmatian puppy, all sitting">
   <img src="assets/showcase/water_bottle.png" width="48%" alt="A translucent blue reusable water bottle with grip ribs and a knurled cap, from four sides">
+  <img src="assets/showcase/creatures_standing.png" width="48%" alt="The same four animals standing: a striped tabby cat, a tuxedo kitten, a golden dog and a dalmatian puppy">
+  <img src="assets/showcase/turntable_cat.gif" width="30%" alt="An orange tabby cat turning slowly on a turntable">
 </p>
 
 `creature("cat", coat="orange_tabby")` builds a sitting cat, kitten, dog or puppy from proven proportions, with a real
