@@ -18,6 +18,17 @@ See `LICENSE`. All original copyright remains with its authors.
 - Release builds use full link-time optimisation.
 - Fixed a test that assumed a Unix `/tmp` folder and failed on Windows.
 
+## Changes in 0.7.0 (2026-12-18)
+
+- Preview renderer: sky and sun lighting with soft sun shadows, a ground plane (`--no-ground` to hide it), reflective
+  metals, filmic tone mapping, a 16:9 auto-framed `--view hero`, `--camera` on `eval`, and `--turntable N` with a
+  `.gif` target for one looping animation.
+- Self-critique hints in `--critique` and MCP lint: BLOCKOUT, UNTEXTURED, FLOATING, SINKING, FACELESS and TINY, each
+  with a fix suggestion and an `allow()` kind; silent on clean models.
+- `creature(..., pose="standing")`; `hexgrid3`/`bricks3` triplanar texture functions; inward `offset2d` drops folds;
+  bright glow keeps its strength in `.glb`; fur shades like the skin and stays off the eyelids; a warning when a part
+  is hidden by its `_` name; `--glb-quantize` for smaller `.glb` files.
+
 ## Changes in 0.6.0 (2026-12-14)
 
 - `creature("cat"|"kitten"|"dog"|"puppy", coat=, size=, rig=)`: sitting animals from measured proportions, with

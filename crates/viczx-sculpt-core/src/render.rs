@@ -1196,7 +1196,14 @@ fn render_framebuffer(
             let casters: Vec<[usize; 3]> = tris.iter().filter(|t| t.alpha >= 0.995).map(|t| t.verts).collect();
             let lights = Lights {
                 sun: key_dir,
-                shadow: ShadowMap::build(&mesh.verts, &casters, key_dir, center, radius),
+                shadow: ShadowMap::build(
+                    &mesh.verts,
+                    &casters,
+                    key_dir,
+                    center,
+                    radius,
+                    light::shadow_res_for(((vp.2 - vp.0).max(vp.3 - vp.1)).max(1) as usize),
+                ),
                 eye: persp_eye,
                 back: -cam.fwd,
             };
@@ -1225,6 +1232,27 @@ fn render_framebuffer(
                 let normals = if t.is_smooth { t.corner_n } else { [t.face_n; 3] };
                 let iw = t.verts.map(|v| inv_d[v]);
                 let tex = t.texture;
+                if tex.is_none() {
+                    // untextured: light each corner once, look up only the shadow per pixel
+                    let parts = [0, 1, 2].map(|c| {
+                        let n = unit_or(normals[c], t.face_n) * flip;
+                        lights.shade_parts(n, lights.view_dir(world[c]), &t.surface)
+                    });
+                    fb.raster_tri_shaded([p0, p1, p2], *vp, |w| {
+                        let k = perspective_weights(w, iw);
+                        let p = world[0] * k[0] + world[1] * k[1] + world[2] * k[2];
+                        let n = unit_or(normals[0] * k[0] + normals[1] * k[1] + normals[2] * k[2], t.face_n) * flip;
+                        let vis = lights.sun_visibility(p, n);
+                        let kf = k.map(|x| x as f32);
+                        let rad = [0, 1, 2].map(|c| {
+                            let base = parts[0].0[c] * kf[0] + parts[1].0[c] * kf[1] + parts[2].0[c] * kf[2];
+                            let sun = parts[0].1[c] * kf[0] + parts[1].1[c] * kf[1] + parts[2].1[c] * kf[2];
+                            base + vis * sun
+                        });
+                        light::display(rad).map(|v| v.round() as u8)
+                    });
+                    continue;
+                }
                 fb.raster_tri_shaded([p0, p1, p2], *vp, |w| {
                     let k = perspective_weights(w, iw);
                     let p = world[0] * k[0] + world[1] * k[1] + world[2] * k[2];

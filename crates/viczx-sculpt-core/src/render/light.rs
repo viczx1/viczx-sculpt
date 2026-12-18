@@ -18,7 +18,10 @@ const SUN_I: f32 = 2.2;
 /// Sky irradiance scale for diffuse ambient.
 const SKY_I: f32 = 0.9;
 /// Shadow map resolution (texels per side).
-const SHADOW_RES: usize = 2048;
+/// Shadow map size: about twice the view's pixel size (sharp enough, cheap for small views), 256..=2048.
+pub(super) fn shadow_res_for(view_px: usize) -> usize {
+    (view_px * 2).next_power_of_two().clamp(256, 2048)
+}
 
 /// Display sRGB channel (0..=1) to linear light.
 pub(super) fn srgb_to_linear(c: f32) -> f32 {
@@ -87,9 +90,8 @@ pub(super) struct ShadowMap {
 }
 
 impl ShadowMap {
-    /// Rasterise `casters` (vertex index triples) into a `SHADOW_RES` map seen along `dir`.
-    pub(super) fn build(verts: &[Vec3], casters: &[[usize; 3]], dir: Vec3, center: Vec3, radius: f64) -> Self {
-        let res = SHADOW_RES;
+    /// Rasterise `casters` (vertex index triples) into a `res` x `res` map seen along `dir`.
+    pub(super) fn build(verts: &[Vec3], casters: &[[usize; 3]], dir: Vec3, center: Vec3, radius: f64, res: usize) -> Self {
         let hint = if dir.z.abs() > 0.99 { Vec3::new(1.0, 0.0, 0.0) } else { Vec3::new(0.0, 0.0, 1.0) };
         let right = hint.cross(dir).normalized();
         let up = dir.cross(right).normalized();
@@ -116,10 +118,35 @@ impl ShadowMap {
             }
             for py in y0 as usize..=y1 as usize {
                 let cy = py as f64 + 0.5;
-                for px in x0 as usize..=x1 as usize {
+                // Each barycentric weight is linear in x along this row: w = k + m * x. Intersect the
+                // three half-lines where w >= 0 to get the exact covered span, instead of scanning the
+                // whole bounding box (long thin triangles would cover most of the map otherwise).
+                let k1 = (-a[0] * (c[1] - a[1]) - (c[0] - a[0]) * (cy - a[1])) / area;
+                let m1 = (c[1] - a[1]) / area;
+                let k2 = ((b[0] - a[0]) * (cy - a[1]) + a[0] * (b[1] - a[1])) / area;
+                let m2 = -(b[1] - a[1]) / area;
+                let (k0, m0) = (1.0 - k1 - k2, -m1 - m2);
+                let (mut lo, mut hi) = (x0 + 0.5, x1 + 0.5);
+                for (k, m) in [(k0, m0), (k1, m1), (k2, m2)] {
+                    if m.abs() < 1e-15 {
+                        if k < -1e-9 {
+                            hi = lo - 1.0;
+                        }
+                    } else if m > 0.0 {
+                        lo = lo.max((-1e-9 - k) / m);
+                    } else {
+                        hi = hi.min((-1e-9 - k) / m);
+                    }
+                }
+                if lo > hi {
+                    continue;
+                }
+                let sx = ((lo - 0.5).ceil().max(x0)) as usize;
+                let ex = ((hi - 0.5).floor().min(x1)) as usize;
+                for px in sx..=ex.max(sx) {
                     let cx = px as f64 + 0.5;
-                    let w1 = ((cx - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (cy - a[1])) / area;
-                    let w2 = ((b[0] - a[0]) * (cy - a[1]) - (cx - a[0]) * (b[1] - a[1])) / area;
+                    let w1 = k1 + m1 * cx;
+                    let w2 = k2 + m2 * cx;
                     let w0 = 1.0 - w1 - w2;
                     if w0 < -1e-9 || w1 < -1e-9 || w2 < -1e-9 {
                         continue;
@@ -135,7 +162,7 @@ impl ShadowMap {
         Self { res, center, radius, right, up, dir, depth }
     }
 
-    /// Fraction of a 4x4 PCF kernel that sees the sun at `p` (normal `n`, `ndl` = n.dot(sun) > 0).
+    /// Bilinearly filtered 2x2 PCF: the fraction at `p` (normal `n`, `ndl` = n.dot(sun) > 0).
     /// The bias scales with the texel footprint and the slope, so flat surfaces do not acne.
     pub(super) fn lit(&self, p: Vec3, n: Vec3, ndl: f64) -> f32 {
         let cos = ndl.clamp(0.05, 1.0);
@@ -153,16 +180,15 @@ impl ShadowMap {
         if ix < 1 || iy < 1 || ix + 2 >= res || iy + 2 >= res {
             return 1.0;
         }
-        let mut lit = 0.0f32;
-        for j in -1..=2 {
-            for i in -1..=2 {
-                let stored = self.depth[((iy + j) * res + ix + i) as usize];
-                if f64::from(stored) <= d + bias {
-                    lit += 1.0;
-                }
-            }
-        }
-        lit / 16.0
+        // 2x2 comparisons blended bilinearly: soft edges at a quarter of the cost of a 4x4 kernel
+        let (bx, by) = (if gx - ix as f64 >= 0.5 { ix } else { ix - 1 }, if gy - iy as f64 >= 0.5 { iy } else { iy - 1 });
+        let (fx, fy) = (((gx - 0.5) - bx as f64) as f32, ((gy - 0.5) - by as f64) as f32);
+        let sees = |x: i64, y: i64| -> f32 {
+            if f64::from(self.depth[(y * res + x) as usize]) <= d + bias { 1.0 } else { 0.0 }
+        };
+        let top = sees(bx, by) * (1.0 - fx) + sees(bx + 1, by) * fx;
+        let bottom = sees(bx, by + 1) * (1.0 - fx) + sees(bx + 1, by + 1) * fx;
+        top * (1.0 - fy) + bottom * fy
     }
 }
 
@@ -188,10 +214,28 @@ impl Lights {
 
     /// Linear radiance leaving a surface at `p` with unit normal `n` (already facing the viewer `v`).
     pub(super) fn shade(&self, p: Vec3, n: Vec3, v: Vec3, s: &Surface) -> [f32; 3] {
+        self.shade_lit(n, v, s, self.sun_visibility(p, n))
+    }
+
+    /// How much of the sun reaches `p` with normal `n` (0 in shadow or facing away, 1 fully lit).
+    pub(super) fn sun_visibility(&self, p: Vec3, n: Vec3) -> f32 {
+        let ndl = n.dot(self.sun);
+        if ndl > 0.0 { self.shadow.lit(p, n, ndl) } else { 0.0 }
+    }
+
+    /// Radiance split into what does not depend on the sun's visibility and what scales with it:
+    /// `shade = base + visibility * sun`. Lets the rasteriser light a triangle once per corner and
+    /// only look up the shadow per pixel.
+    pub(super) fn shade_parts(&self, n: Vec3, v: Vec3, s: &Surface) -> ([f32; 3], [f32; 3]) {
+        let base = self.shade_lit(n, v, s, 0.0);
+        let full = self.shade_lit(n, v, s, 1.0);
+        (base, [full[0] - base[0], full[1] - base[1], full[2] - base[2]])
+    }
+
+    fn shade_lit(&self, n: Vec3, v: Vec3, s: &Surface, lit: f32) -> [f32; 3] {
         let ndl_raw = n.dot(self.sun);
         let ndl = ndl_raw.max(0.0) as f32;
         let ndv = n.dot(v).clamp(1e-3, 1.0) as f32;
-        let lit = if ndl_raw > 0.0 { self.shadow.lit(p, n, ndl_raw) } else { 0.0 };
         let h = (self.sun + v).normalized();
         let ndh = n.dot(h).clamp(0.0, 1.0);
         let vdh = v.dot(h).clamp(0.0, 1.0) as f32;
