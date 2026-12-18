@@ -27,7 +27,7 @@ cargo clippy --workspace --all-targets --all-features -- -D warnings   # CI fail
 The optional add-ons (3D printing, CAD, HTTP server) are not built by default:
 `cargo test --release -p viczx-sculpt-print -p viczx-sculpt-cad -p viczx-sculpt-server`.
 
-To try a script: `target/release/viczx-sculpt eval --scene --render out.png --view quad examples/creature.sculta`,
+To try a script: `target/release/viczx-sculpt eval --scene --render out.png --view quad examples/creature.vzs`,
 then look at `out.png`.
 
 ## Where things live

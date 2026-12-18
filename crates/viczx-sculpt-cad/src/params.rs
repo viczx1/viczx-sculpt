@@ -1,8 +1,8 @@
 //! Bidirectional parametric schema extraction, bounded override evaluation, and variant
-//! drift detection for `.sculta` scripts.
+//! drift detection for `.vzs` scripts.
 //!
 //! Inspired by conversational-plus-slider CAD workflows: any top-level scalar assignment in a
-//! `.sculta` script becomes a structured parameter spec that a viewer UI or AI agent can adjust
+//! `.vzs` script becomes a structured parameter spec that a viewer UI or AI agent can adjust
 //! without rewriting the script. Optional inline range annotations use standard viczx-sculpt-Pipe `#` comments:
 //!
 //! ```text
@@ -21,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-/// Structured metadata for one top-level scalar parameter in a `.sculta` script.
+/// Structured metadata for one top-level scalar parameter in a `.vzs` script.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ParamSpec {
     pub name: String,
@@ -39,13 +39,13 @@ pub struct ParamSpec {
     pub drifted: bool,
 }
 
-/// Extracted parameter schema for a `.sculta` script.
+/// Extracted parameter schema for a `.vzs` script.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ParamSchema {
     pub params: Vec<ParamSpec>,
 }
 
-/// Result of evaluating a `.sculta` script with parameter overrides.
+/// Result of evaluating a `.vzs` script with parameter overrides.
 #[derive(Debug, Clone)]
 pub struct ParamEvalResult {
     pub schema: ParamSchema,
@@ -53,7 +53,7 @@ pub struct ParamEvalResult {
     pub scene: Scene,
 }
 
-/// Extract top-level literal numeric parameters from a `.sculta` script.
+/// Extract top-level literal numeric parameters from a `.vzs` script.
 ///
 /// Only recognizes top-level assignments of the form `<ident> = <number>` (not expressions
 /// referencing other variables, not `_`-prefixed internal helpers, and not `def` bodies).
@@ -133,7 +133,7 @@ pub fn extract_params(script: &str) -> ParamSchema {
     ParamSchema { params }
 }
 
-/// Apply parameter overrides to a `.sculta` script, validating declared bounds (if present) and
+/// Apply parameter overrides to a `.vzs` script, validating declared bounds (if present) and
 /// returning the rewritten script plus updated schema with `drifted` flags.
 ///
 /// Unknown parameter names return [`CadError::InvalidOption`]. Out-of-bounds values return
@@ -207,7 +207,7 @@ pub fn apply_param_overrides(
     Ok((schema, rewritten))
 }
 
-/// Rewrite a `.sculta` script with parameter overrides and evaluate it into a validated [`Scene`].
+/// Rewrite a `.vzs` script with parameter overrides and evaluate it into a validated [`Scene`].
 pub fn eval_with_params(
     script: &str,
     overrides: &BTreeMap<String, f64>,

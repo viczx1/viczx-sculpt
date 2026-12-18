@@ -37,7 +37,7 @@ fn layer_before_paint_is_a_clear_error() {
 fn paint_command_textures_an_exported_glb() {
     let dir = scratch("paint");
     let model = dir.join("model.glb");
-    let script = dir.join("paint.sculta");
+    let script = dir.join("paint.vzs");
     let painted = dir.join("painted.glb");
     let png = dir.join("painted.png");
 

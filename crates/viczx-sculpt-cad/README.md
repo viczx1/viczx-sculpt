@@ -10,7 +10,7 @@ Core analytic B-Rep STEP AP214 **export** remains built into `viczx-sculpt-core`
 | `nurbs` | Rational tensor-product NURBS surface evaluation (Cox-de Boor Algorithm A2.3 basis & first partials), Coons patches, clamped-uniform constructors, and quad/triangle tessellation. |
 | `cnc_dfm` | 6 deterministic subtractive CNC machinability checks powered by `viczx-sculpt-core`'s exact `AnalyticSurface` & feature extraction: `watertight_solid`, `bore_depth_ratio`, `internal_corner_radius`, `thin_wall_chatter`, `standard_drill_size`, and `setup_accessibility` (`3axis`/`5axis`/`lathe`, `alu6061`/`steel304`/`brass360`/`delrin`). |
 | `fits` | ISO 286-1/2 hole/shaft tolerance & clearance/transition/interference fit calculator (`1..500 mm`, `IT5..IT11`) plus built-in ISO metric fastener hardware table (`M2`..`M12` clearance holes, tap drills, SHCS counterbores, and hex nut pockets). |
-| `params` | Bidirectional parametric schema extraction for `.sculta` scripts (turns top-level scalar declarations + optional `# [min..max, step=s] unit: Label` comments into slider specs, bounded override evaluation, and variant drift diffs). |
+| `params` | Bidirectional parametric schema extraction for `.vzs` scripts (turns top-level scalar declarations + optional `# [min..max, step=s] unit: Label` comments into slider specs, bounded override evaluation, and variant drift diffs). |
 | `spatial` | Point-at-the-part analytic surface probing (`Plane`, `Cylinder` bore/boss diameter & axis, `Cone`, `Sphere`, `Torus`) and persistent Named Spot anchor verification (`on_surface` / `drifted` / `detached`) across parametric rebuilds. |
 
 ---
@@ -31,18 +31,18 @@ viczx-sculpt-cad inspect-step assembly.step --json
 viczx-sculpt-cad import-step assembly.step --out preview.png --view quad
 
 # Run subtractive CNC machinability DFM checks
-viczx-sculpt-cad cnc-check bracket.sculta --machine 3axis --material alu6061
+viczx-sculpt-cad cnc-check bracket.vzs --machine 3axis --material alu6061
 
 # Compute an ISO 286 hole/shaft fit or look up metric fastener clearance/counterbore dims
 viczx-sculpt-cad fit 20 H7 g6
 viczx-sculpt-cad hardware M4
 
-# Extract parametric slider schema or re-evaluate a .sculta script with bounded overrides
-viczx-sculpt-cad params flange.sculta --json
-viczx-sculpt-cad params flange.sculta --set width=80 --set bore_r=10 --out flange_v2.step
+# Extract parametric slider schema or re-evaluate a .vzs script with bounded overrides
+viczx-sculpt-cad params flange.vzs --json
+viczx-sculpt-cad params flange.vzs --set width=80 --set bore_r=10 --out flange_v2.step
 
 # Probe the exact analytic surface (plane vs cylindrical bore diameter) at a 3D point
-viczx-sculpt-cad probe bracket.sculta --point 7.9,0,0 --json
+viczx-sculpt-cad probe bracket.vzs --point 7.9,0,0 --json
 ```
 
 ### Opt-In MCP Server (`viczx-sculpt-cad --mcp`)

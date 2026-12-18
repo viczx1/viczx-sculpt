@@ -1,6 +1,6 @@
 # Photo projection: one image projected from the front onto a rounded plate, and from two sides
 # onto a sphere, the two side projections blended with dir masks.
 # Run from the repository root so the image path resolves:
-#   viczx-sculpt eval --scene --out examples/projection.glb --render examples/projection.png examples/projection.sculta
+#   viczx-sculpt eval --scene --out examples/projection.glb --render examples/projection.png examples/projection.vzs
 plate = box(2.4, 0.3, 2.4, z0=0) | bevel(all, 0.2, segs=4) | paint("solid", colors=[(0.92,0.92,0.92)]) | layer("image", image="examples/assets/projection_grid.png", project=(0,1,0), up=(0,0,1), size=2.4, soft=0.1)
 ball = sphere(0.9, segs=48, at=(2.8,0,0.9)) | paint("solid", colors=[(0.92,0.92,0.92)]) | layer("image", image="examples/assets/projection_grid.png", project=(-1,0,0), up=(0,0,1), size=1.8, mask=("dir",(1,0,0))) | layer("image", image="examples/assets/projection_grid.png", project=(0,1,0), up=(0,0,1), size=1.8, mask=("dir",(0,-1,0)))

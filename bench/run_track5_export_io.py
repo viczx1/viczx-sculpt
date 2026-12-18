@@ -326,7 +326,7 @@ def propose_patch(api_key: str, model: str, rel_file: str, src: str, metrics: st
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/wrong-nebula/sculta",
+            "HTTP-Referer": "https://github.com/viczx1/viczx-sculpt",
             "X-Title": "viczx-sculpt-w4-track5-export-io",
         },
         method="POST",

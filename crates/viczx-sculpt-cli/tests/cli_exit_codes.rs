@@ -169,7 +169,7 @@ fn issue_145_closed_stdout_pipe_exits_cleanly_without_panic() {
 fn missing_script_serializes_error_in_json_mode() {
     let bin = env!("CARGO_BIN_EXE_viczx-sculpt");
     let missing = std::env::temp_dir().join(format!(
-        "viczx_sculpt_missing_script_{}.sculta",
+        "viczx_sculpt_missing_script_{}.vzs",
         std::process::id()
     ));
     let missing_str = missing.to_str().expect("missing script path");

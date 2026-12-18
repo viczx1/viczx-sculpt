@@ -5,7 +5,7 @@
 //! - `cad_import_step`: Import a STEP file into viczx-sculpt geometry and optionally export `.glb`/`.png`/`.svg`/`.3mf`/`.stl`/`.step`.
 //! - `cad_cnc_check`: Run 6 deterministic subtractive CNC DFM checks powered by `AnalyticSurface`.
 //! - `cad_iso_fit`: Compute ISO 286-1/2 hole/shaft tolerances & clearance/transition/interference fits, or look up ISO metric fasteners (`M2`..`M12`).
-//! - `cad_params`: Extract bidirectional parametric slider schema from a `.sculta` script, apply bounded overrides, check drift, and optionally re-export.
+//! - `cad_params`: Extract bidirectional parametric slider schema from a `.vzs` script, apply bounded overrides, check drift, and optionally re-export.
 //! - `cad_probe`: Point-at-the-part analytic surface classification (`Plane`, `Cylinder` Ø, `Cone`, `Sphere`, `Torus`) and Named Spot anchor rebuild verification.
 
 use crate::cnc_dfm::{audit_cnc_mesh, audit_cnc_scene, CncMachine, CncMaterial, CncOptions};
@@ -48,7 +48,7 @@ pub fn tools_list_json() -> Value {
         },
         {
             "name": "cad_cnc_check",
-            "description": "Audit CNC machinability (6 analytic checks: watertight, bore L/D, internal corners, thin walls, standard drills, setups) on .sculta/.step/.glb/.obj/.stl or inline viczx-sculpt-Pipe.",
+            "description": "Audit CNC machinability (6 analytic checks: watertight, bore L/D, internal corners, thin walls, standard drills, setups) on .vzs/.step/.glb/.obj/.stl or inline viczx-sculpt-Pipe.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -76,11 +76,11 @@ pub fn tools_list_json() -> Value {
         },
         {
             "name": "cad_params",
-            "description": "Extract slider parameter schema from a .sculta script, apply bounded overrides, compute variant drift, and optionally evaluate/export updated geometry.",
+            "description": "Extract slider parameter schema from a .vzs script, apply bounded overrides, compute variant drift, and optionally evaluate/export updated geometry.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "input": { "type": "string", "description": "Path to .sculta file or inline viczx-sculpt-Pipe script" },
+                    "input": { "type": "string", "description": "Path to .vzs file or inline viczx-sculpt-Pipe script" },
                     "overrides": { "type": "object", "additionalProperties": { "type": "number" } },
                     "enforce_bounds": { "type": "boolean" },
                     "out": { "type": "string", "description": "Optional output path (.glb, .step, .3mf, .stl, .svg, .png)" },

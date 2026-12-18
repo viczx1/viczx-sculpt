@@ -10,12 +10,12 @@ listed. Create the labels once under Issues → Labels: `good first issue`, `hel
 Labels: `renderer`, `help wanted`
 
 The built-in PNG preview has nothing to reflect, so gold, copper and brass presets render as muddy olive-brown (see
-`examples/materials.sculta`). The `.glb` is correct; only the preview is wrong.
+`examples/materials.vzs`). The `.glb` is correct; only the preview is wrong.
 
 Idea: in `crates/viczx-sculpt-core/src/render.rs`, add a cheap fake environment for metallic surfaces: blend the base
 colour with a simple sky/ground gradient sampled along the reflected view direction, tinted by the metal's colour.
 
-Done when: `examples/materials.sculta` shows recognisably gold, copper, brass and chrome balls, and the existing render
+Done when: `examples/materials.vzs` shows recognisably gold, copper, brass and chrome balls, and the existing render
 tests pass. Please attach before/after renders.
 
 ---
@@ -34,7 +34,7 @@ Done when: `creature("dog", pose="standing")` reads as a standing dog from the s
 ### 3. New example: a coffee mug with steam
 Labels: `examples`
 
-Write `examples/coffee_mug.sculta`: a ceramic mug (`smooth_profile` + `revolve` + `shell`), a handle (`limb` or
+Write `examples/coffee_mug.vzs`: a ceramic mug (`smooth_profile` + `revolve` + `shell`), a handle (`limb` or
 `arc_tube` blended in), coffee inside (`material("water")` tinted dark brown), and wisps of steam (translucent
 `limb` chains). Use `material("ceramic_glazed")`.
 
@@ -45,7 +45,7 @@ Done when: it renders clearly as a mug of coffee, and the picture is attached.
 ### 4. New example: a wooden chair
 Labels: `examples`
 
-Write `examples/chair.sculta` using box, bevel, `rings()` for turned legs, and `paint("wood")` with the grain along
+Write `examples/chair.vzs` using box, bevel, `rings()` for turned legs, and `paint("wood")` with the grain along
 each part (`stretch=`). Aim for a recognisable dining chair with a slatted back.
 
 ---
@@ -74,8 +74,8 @@ Labels: `language`
 Labels: `docs`
 
 Make `docs/textures.md`: for each `paint()` preset and each `material()` preset, a small render and a one-line
-description. Generate the pictures with a script so they can be rebuilt (`examples/textures.sculta` and
-`examples/materials.sculta` are good starting points).
+description. Generate the pictures with a script so they can be rebuilt (`examples/textures.vzs` and
+`examples/materials.vzs` are good starting points).
 
 ---
 

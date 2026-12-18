@@ -338,7 +338,7 @@ fn mcp_root_limits_reads_writes_and_load() {
     let tet = "v 0 0 0\nv 10 0 0\nv 0 10 0\nv 0 0 10\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n";
     std::fs::write(root.join("tet.obj"), tet).unwrap();
     std::fs::write(outside.join("tet.obj"), tet).unwrap();
-    std::fs::write(outside.join("part.sculta"), "p = box(10, 10, 10)\n").unwrap();
+    std::fs::write(outside.join("part.vzs"), "p = box(10, 10, 10)\n").unwrap();
     std::fs::write(
         outside.join("part.step"),
         "ISO-10303-21;\nEND-ISO-10303-21;\n",
@@ -369,7 +369,7 @@ fn mcp_root_limits_reads_writes_and_load() {
         ),
         call(
             "cad_params",
-            json!({ "input": p(&outside, "part.sculta"), "out": p(&root, "c.glb") }),
+            json!({ "input": p(&outside, "part.vzs"), "out": p(&root, "c.glb") }),
         ),
         call(
             "cad_import_step",
@@ -408,7 +408,7 @@ fn mcp_root_limits_reads_writes_and_load() {
     outside_files.sort();
     assert_eq!(
         outside_files,
-        ["part.sculta", "part.step", "tet.obj"],
+        ["part.vzs", "part.step", "tet.obj"],
         "nothing may be written outside the root"
     );
     assert!(

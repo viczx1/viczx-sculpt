@@ -16,8 +16,8 @@ enclosure = box(100, 60, 25, z0=0)
 You can also set the starting unit from outside the script via `--unit` on both CLIs (`viczx-sculpt` and `viczx-sculpt`), `{ unit: "mm" }` in the JS/TS API, or `"unit": "mm"` in `viczx-sculpt-server` (`POST /v1/eval`):
 
 ```bash
-viczx-sculpt eval --unit mm --out enclosure.3mf enclosure.sculta
-npx viczx-sculpt-3d eval --unit mm --out enclosure.3mf enclosure.sculta
+viczx-sculpt eval --unit mm --out enclosure.3mf enclosure.vzs
+npx viczx-sculpt-3d eval --unit mm --out enclosure.3mf enclosure.vzs
 ```
 
 ## Verify how each exporter handles your declared unit
@@ -43,7 +43,7 @@ part = load("scan.obj")
 Evaluate and export with the CLI:
 
 ```bash
-viczx-sculpt eval --strict --out clean.glb --render preview.png cleanup.sculta
+viczx-sculpt eval --strict --out clean.glb --render preview.png cleanup.vzs
 ```
 
 ### Operator checklist for dirty or high-poly meshes

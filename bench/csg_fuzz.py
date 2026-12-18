@@ -509,7 +509,7 @@ def one(args, i: int) -> dict:
             rec["det"] = h1 == h2
     if rec["cls"] != "match" or rec.get("oracle_new") is False or rec.get("invalid") or rec.get("det") is False:
         (args.out / "cases").mkdir(parents=True, exist_ok=True)
-        (args.out / "cases" / f"{i:05}_{sub}.sculta").write_text(code + "\n")
+        (args.out / "cases" / f"{i:05}_{sub}.vzs").write_text(code + "\n")
     return rec
 
 

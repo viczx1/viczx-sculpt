@@ -276,8 +276,8 @@ fn test_unit_bridge_and_input_formats_stl_obj_glb_viczx_sculpt() {
     let stl_path = dir.join("box.stl");
     let obj_path = dir.join("box.obj");
     let glb_path = dir.join("box.glb");
-    let viczx_sculpt_m_path = dir.join("box_m.sculta");
-    let viczx_sculpt_mm_path = dir.join("box_mm.sculta");
+    let viczx_sculpt_m_path = dir.join("box_m.vzs");
+    let viczx_sculpt_mm_path = dir.join("box_mm.vzs");
 
     std::fs::write(&stl_path, &stl_bytes).unwrap();
     std::fs::write(&obj_path, &obj_bytes).unwrap();
@@ -305,7 +305,7 @@ fn test_unit_bridge_and_input_formats_stl_obj_glb_viczx_sculpt() {
         );
     }
 
-    // --unit mm on mm-authored .sculta
+    // --unit mm on mm-authored .vzs
     let viczx_sculpt_mm = load_input_path(viczx_sculpt_mm_path.to_str().unwrap()).unwrap();
     let u_mm = viczx_sculpt_mm.resolve_units_and_scale(UnitMode::Millimeters, None).unwrap();
     assert!((u_mm.scale_to_mm - 1.0).abs() < 1e-9);
@@ -354,7 +354,7 @@ fn test_unit_bridge_and_input_formats_stl_obj_glb_viczx_sculpt() {
         "box(1,1,1).stl",
         "/nonexistent/part=1.stl",
         "missing_dir/file",
-        "./missing_box(1).sculta",
+        "./missing_box(1).vzs",
     ] {
         let err = load_input_or_inline(missing).expect_err(&format!("expected Io error for {missing}"));
         assert!(

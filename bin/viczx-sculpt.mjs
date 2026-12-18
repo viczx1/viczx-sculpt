@@ -38,7 +38,7 @@ function printHelp() {
       `  --critique            Run deterministic craftsmanship lint & assembly contact checks\n` +
       `  --json                Emit machine-readable JSON observation to stdout\n\n` +
       `EXAMPLES:\n` +
-      `  viczx-sculpt eval --scene --out scene.glb --render preview.png scene.sculta\n` +
+      `  viczx-sculpt eval --scene --out scene.glb --render preview.png scene.vzs\n` +
       `  viczx-sculpt spec --topic deform   # also: curves, uv, remesh, scene\n\n` +
       `EXIT CODES:\n` +
       `  0  Success\n` +

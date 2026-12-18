@@ -36,7 +36,7 @@ Use the `viczx-sculpt` binary:
 viczx-sculpt spec                                       # Print ~485-token core language reference
 viczx-sculpt spec --topic deform                        # Load advanced topic: deform | curves | uv | remesh | scene
 viczx-sculpt spec --gbnf                                # Print GBNF grammar for constrained decoding
-viczx-sculpt lint --json script.sculta                   # Deterministic Layer A lint + contact graph
+viczx-sculpt lint --json script.vzs                   # Deterministic Layer A lint + contact graph
 
 # Multi-part export/render: ALWAYS pass --scene to include ALL named parts!
 # (Omitting --scene exports ONLY the last-modified part.)
@@ -162,10 +162,10 @@ fox = _skin | paint("noise", colors=[(0.62,0.26,0.07),(0.93,0.55,0.2)], scale=0.
 del("body")
 del("head")
 ```
-`k` is the fillet radius where forms meet; `res` (16..220) is the detail along the longest side, so raise it if thin features vanish. Full creature: `examples/creature.sculta`.
+`k` is the fillet radius where forms meet; `res` (16..220) is the detail along the longest side, so raise it if thin features vanish. Full creature: `examples/creature.vzs`.
 
 ### Textures
-`paint(preset)` then override anything: `colors=[low,...,high]`, `scale` (feature size), `stretch=(x,y,z)`, `warp`, `grain`, `bump` (relief depth), `roughness`, `metallic`, `seed`, `res` (baked pixels), `faces="top"`. Swatches: `examples/textures.sculta`. Paint after positioning a part; textures travel to `.glb` and the PNG preview only (other formats get the average colour).
+`paint(preset)` then override anything: `colors=[low,...,high]`, `scale` (feature size), `stretch=(x,y,z)`, `warp`, `grain`, `bump` (relief depth), `roughness`, `metallic`, `seed`, `res` (baked pixels), `faces="top"`. Swatches: `examples/textures.vzs`. Paint after positioning a part; textures travel to `.glb` and the PNG preview only (other formats get the average colour).
 
 ### Layered painting
 Paint a base, then stack layers that only show where a mask covers the surface (like paint layers in a texture tool). Call `paint` first; `layer` errors otherwise.
@@ -177,9 +177,9 @@ cat = _skin
   | layer("solid", colors=[(0.97,0.95,0.92)], mask=[("dir",(0,-0.8,-0.4)), ("height",1.45,0.6)], soft=0.1)
   | layer("solid", colors=[(0.25,0.11,0.05)], mask="cavity", opacity=0.6)
 ```
-Masks: `"up"`, `"down"`, `"side"`, `("dir",(x,y,z))`, `("height",lo,hi)`, `("sphere",(x,y,z),r)`, `("box",lo,hi)`, `"cavity"` (creases), `"edges"` (wear), `("noise",size)`. A list multiplies its masks, and a list may not start with a plain name. `soft=` sets edge width, `invert=true` flips. `layer("solid", colors=[c])` is a flat colour. Layers stack in order and bake into the `.glb` and the PNG. Example: `examples/painted_cat.sculta`.
+Masks: `"up"`, `"down"`, `"side"`, `("dir",(x,y,z))`, `("height",lo,hi)`, `("sphere",(x,y,z),r)`, `("box",lo,hi)`, `"cavity"` (creases), `"edges"` (wear), `("noise",size)`. A list multiplies its masks, and a list may not start with a plain name. `soft=` sets edge width, `invert=true` flips. `layer("solid", colors=[c])` is a flat colour. Layers stack in order and bake into the `.glb` and the PNG. Example: `examples/painted_cat.vzs`.
 
-Paint an existing model: `viczx-sculpt paint model.glb paint.sculta --out out.glb --render out.png --view iso`. The script lines use `model = model | paint(...) | layer(...)`. glTF nodes are named parts; a single-part file is `model`.
+Paint an existing model: `viczx-sculpt paint model.glb paint.vzs --out out.glb --render out.png --view iso`. The script lines use `model = model | paint(...) | layer(...)`. glTF nodes are named parts; a single-part file is `model`.
 
 ### Photo projection
 `layer("image", image="photo.png", project=(dx,dy,dz), up=(0,0,1), center=, size=, soft=0.2, backfaces=false, mask=)` projects a PNG or JPEG onto the surface like a projector. `project` is the direction the projector points into the model (`(0,1,0)` projects from the -Y side, and the image appears upright and unmirrored when seen from there). `size` is the image width in model units (default: fits the part), and `soft` fades faces turned away from the projector. Blend projections from several sides with `dir` masks:
@@ -188,7 +188,7 @@ ball = sphere(0.9, segs=48, at=(2.8,0,0.9)) | paint("solid", colors=[(0.92,0.92,
   | layer("image", image="examples/assets/projection_grid.png", project=(-1,0,0), up=(0,0,1), size=1.8, mask=("dir",(1,0,0)))
   | layer("image", image="examples/assets/projection_grid.png", project=(0,1,0), up=(0,0,1), size=1.8, mask=("dir",(0,-1,0)))
 ```
-Paths resolve from the working directory (or use `--allow-import-dir`). `--uv-map out.png` writes the UV layout of every textured part (charts, outlines and part names), and `--bake-dir DIR` writes `<part>_basecolor.png`, `<part>_roughmetal.png` and `<part>_normal.png`. The projection is baked into the `.glb` like any layer. Full example: `examples/projection.sculta`.
+Paths resolve from the working directory (or use `--allow-import-dir`). `--uv-map out.png` writes the UV layout of every textured part (charts, outlines and part names), and `--bake-dir DIR` writes `<part>_basecolor.png`, `<part>_roughmetal.png` and `<part>_normal.png`. The projection is baked into the `.glb` like any layer. Full example: `examples/projection.vzs`.
 
 ### Texture expressions
 Write any texture as a formula instead of picking a preset: `paint(expr="...")` or `layer(expr="...")` (a layer touches only the outputs it assigns). Statements are `name = expr`, separated by `;` or new lines; text takes `"` or `'`. Errors name the column and line, and are reported when the script runs.
@@ -198,7 +198,7 @@ Write any texture as a formula instead of picking a preset: `paint(expr="...")` 
 - Functions: `noise(v)`, `fbm(v,oct=4)`, `ridged(v,oct=4)`, `turb(v,oct=4)`, `cells(v)` (distance to nearest feature), `cells2(v)` (cracks, 0 on borders), `cellid(v)`, `warp(v,amount,scale)`, `mix(a,b,t)`, `smoothstep(a,b,t)`, `step(edge,t)`, `clamp(t,lo,hi)`, `abs sin cos tan fract floor sqrt`, `pow(a,b) min(a,b) max(a,b)`, `length dot normalize`, `rgb(r,g,b)` or `vec3(x,y,z)`, `hsv(h,s,v)`, `hex("#rrggbb")`, `ramp(t,c0,c1,...)` (even stops), `stripes(t,width)` (0/1 soft bands), `checker(v)`, `hexgrid(v)` (0 on hexagon edges, 1 at centres), `bricks(v,rows=4)` (1 on mortar), `hexgrid3(v,n)` and `bricks3(v,n,rows=4)` (same patterns blended over the x, y, z projections by normal `n`; use on curved surfaces), `angle("x"|"y"|"z")` (turns 0..1), `radius("x"|"y"|"z")`.
 - Coordinates are model units: scale the point yourself (`fbm(p*3, 5)`). `hexgrid` and `bricks` read `x` and `y`, so on a sphere the pattern stretches near the z poles. Use `hexgrid3(p*6, n)` on curved surfaces.
 
-Four verified recipes (rendered in `examples/texture_expressions.sculta`):
+Four verified recipes (rendered in `examples/texture_expressions.vzs`):
 ```viczx-sculpt
 marble = sphere(0.5, segs=48, at=(0, 0, 0.5)) | paint(expr="v = fbm(p*3, 5); veins = pow(1 - abs(sin((p.x + 3*v)*4)), 3); color = mix(rgb(0.92,0.91,0.88), rgb(0.25,0.28,0.35), veins); rough = 0.15 + 0.2*v; height = veins*0.002")
 scales = sphere(0.5, segs=48, at=(1.2, 0, 0.5)) | paint(expr="s = hexgrid3(p*7, n); tone = fbm(p*4, 3); color = mix(hex('#3d5a2a'), hex('#8fa860'), tone) * (0.55 + 0.45*s); rough = 0.45; height = smoothstep(0, 0.4, s)*0.01")
@@ -223,7 +223,7 @@ bar = rings([(0,0.04,0.025,3), (0.03,0.04,0.025,3)], segs=96, round_caps=true, s
 vase = revolve(smooth_profile([(0.03,0), (0.05,0.1), (0.03,0.2)], segs=8), segs=64)
 bottle = rings([(0,0.03,0.03,2.6), (0.1,0.03,0.03,2.6), (0.2,0.03,0.03,2.6)], segs=144, smooth=3) | ribs(24, 0.0015, z0=0.05, z1=0.15)
 ```
-Also verified: `jar = revolve([(0.03,0),(0.03,0.1)], segs=96) | displace(expr="height = 0.0008 * noise(p * 60)", subdiv=2)` and `label = box(0.08, 0.03, 0.001) | wrap(0.03)`. Full examples: `examples/water_bottle.sculta` and `examples/shapes_showcase.sculta`.
+Also verified: `jar = revolve([(0.03,0),(0.03,0.1)], segs=96) | displace(expr="height = 0.0008 * noise(p * 60)", subdiv=2)` and `label = box(0.08, 0.03, 0.001) | wrap(0.03)`. Full examples: `examples/water_bottle.vzs` and `examples/shapes_showcase.vzs`.
 
 ### Rig and animate
 ```viczx-sculpt
@@ -240,7 +240,7 @@ Bones are `(name, head, tail, parent)`; weights are automatic, and a coarse mesh
 `camera(at=, look=, fov=)` and `light("sun"|"point"|"spot", at=, look=, color=, intensity=)` go into the scene `.glb` (intensity in Blender units: sun about 3, point about 500). Mark deliberate overlaps so lint stays useful: `allow("overlap", "rock_*", "ground")`; kinds are `overlap`, `gap`, `thin`, `shells`, `all`.
 
 ### More tools
-`hull()` (collision shapes), `offset2d(pts, d)`, `gear(..., helix=20)`, `text3d("Hi", font="path.ttf")`, `.dxf` export, `--turntable 12`. Everything at once: `examples/features.sculta`.
+`hull()` (collision shapes), `offset2d(pts, d)`, `gear(..., helix=20)`, `text3d("Hi", font="path.ttf")`, `.dxf` export, `--turntable 12`. Everything at once: `examples/features.vzs`.
 
 ### Animals
 For cats and dogs use `creature()`, not hand-stacked primitives. It sculpts a proportioned sitting body, melts it into one skin, adds sharp ears and a face (eyes, pupils, glint, nose, whiskers) as separate materials, and paints a 3D coat.
@@ -277,7 +277,7 @@ wheel = gear(z2, module=m, h=h, bore=4, z0=0)
   | move(cd, 0, 0)
   | mat("brass", color=(0.82, 0.66, 0.28), metallic=0.88, roughness=0.28)
 ```
-Then render/export both gears together in one call — MCP: `export({ paths: ["gears.png", "gears.glb"], scene: true })`, or CLI: `viczx-sculpt eval --scene --out gears.glb --render gears.png gears.sculta`. `_hole` stays local and does not appear in the exported scene.
+Then render/export both gears together in one call — MCP: `export({ paths: ["gears.png", "gears.glb"], scene: true })`, or CLI: `viczx-sculpt eval --scene --out gears.glb --render gears.png gears.vzs`. `_hole` stays local and does not appear in the exported scene.
 
 ### Brushed-Steel 5-Hole Mounting Flange
 ```viczx-sculpt

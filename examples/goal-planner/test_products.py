@@ -110,7 +110,7 @@ class NativeGoals(unittest.TestCase):
         result = self.achieve(goals=["inspect_clip"], products={"inspect_clip": {
             "engine": "hullyeah", "calls": [
                 {"tool": "eval", "args": {"code": 'asset = load("${animated}")'}}, {"tool": "inspect"}]}},
-            geometry=(recipe / "hinge.sculta").read_text(), motion=(recipe / "hinge.bd").read_text())
+            geometry=(recipe / "hinge.vzs").read_text(), motion=(recipe / "hinge.bd").read_text())
         self.assertEqual(result["verified"]["samples_matching_motion_per_link"], 25)
         self.assertTrue(result["products"]["inspect_clip"]["text"])
 

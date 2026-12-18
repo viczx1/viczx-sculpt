@@ -65,13 +65,13 @@ def run_dry_run_checks(all_tests: list[h.TestCase]) -> dict[str, Any]:
         if t2_cnt < 5:
             errors.append(f"Feature {fid} has {t2_cnt} < 5 Tier 2 tests")
 
-    # 2. Validate .sculta fixtures via core viczx-sculpt eval --strict --json
+    # 2. Validate .vzs fixtures via core viczx-sculpt eval --strict --json
     viczx_sculpt_results: dict[str, str] = {}
-    viczx_sculpt_files = sorted(h.FIXTURES_DIR.glob("*.sculta"))
+    viczx_sculpt_files = sorted(h.FIXTURES_DIR.glob("*.vzs"))
     if not viczx_sculpt_files:
-        errors.append("No .sculta fixtures found in tests/e2e/fixtures/")
+        errors.append("No .vzs fixtures found in tests/e2e/fixtures/")
     for fpath in viczx_sculpt_files:
-        expect_ok = fpath.name != "invalid_syntax.sculta"
+        expect_ok = fpath.name != "invalid_syntax.vzs"
         try:
             h.verify_viczx_sculpt_fixture(fpath, expect_ok=expect_ok)
             viczx_sculpt_results[fpath.name] = "ok" if expect_ok else "expected_error_ok"

@@ -18,7 +18,7 @@ Independent geometric verification, LLM benchmark harnesses, and archived evalua
 | `gate_verify.py` | End-to-end automated verification gate across all 12 canonical geometries, MCP token budget, binary footprint, and fuzz suite. |
 | `verify_tier1_parity.py` | Parity checks for deformers, curves, LSCM UV packing, QEM decimation, and Surface Nets remeshing against Blender. |
 | `eval_baseline.py` / `eval_ablation.py` / `eval_matrix.py` | Multi-model LLM evaluation harnesses (`bpy` vs `viczx-sculpt-Pipe` / `viczx-sculpt-DSL`). |
-| `csg_bench.py` | CSG wall-time benchmark over `bench/csg/*.sculta` (multi-hole plates, sequential milling cuts, boss unions, an agent-style bracket); median of `--reps` runs, every part checked for `WT=ok NM=0 B=0`, optional `--baseline <viczx-sculpt binary>` comparison of time and per-part genus/volume. |
+| `csg_bench.py` | CSG wall-time benchmark over `bench/csg/*.vzs` (multi-hole plates, sequential milling cuts, boss unions, an agent-style bracket); median of `--reps` runs, every part checked for `WT=ok NM=0 B=0`, optional `--baseline <viczx-sculpt binary>` comparison of time and per-part genus/volume. |
 | `csg_parity.py` | Result parity of two `viczx-sculpt` binaries over every script corpus in the repository (`bench/csg`, `tests/e2e/fixtures`, `examples`, the stress matrices): status, WT/NM/B, genus, volume and bbox per part, plus `.glb` determinism. |
 
 Run scripts directly from the repository root (e.g. `python3 bench/gate_verify.py`).

@@ -6,7 +6,7 @@ then compares every reported part: watertight / non-manifold / boundary flags, E
 volume, and bounding box. The candidate is also run twice with a `.glb` export so that its
 exports can be checked for byte-for-byte determinism.
 
-Corpora: `bench/csg/*.sculta`, `tests/e2e/fixtures/*.sculta`, `examples/**/*.sculta`, and the
+Corpora: `bench/csg/*.vzs`, `tests/e2e/fixtures/*.vzs`, `examples/**/*.vzs`, and the
 scripts embedded in `bench/stress_matrix_100.py` / `bench/stress_matrix_scenes.py` (plus
 their incremental-edit follow-ups). The stress-matrix modules import `numpy`, `tiktoken` and
 `trimesh` at the top; these are stubbed when missing because only the script text is needed.
@@ -72,9 +72,9 @@ def stress_scripts() -> list[tuple[str, str]]:
 
 
 def file_scripts() -> list[tuple[str, str]]:
-    paths = sorted((ROOT / "bench" / "csg").glob("*.sculta"))
-    paths += sorted((ROOT / "tests" / "e2e" / "fixtures").glob("*.sculta"))
-    paths += sorted((ROOT / "examples").rglob("*.sculta"))
+    paths = sorted((ROOT / "bench" / "csg").glob("*.vzs"))
+    paths += sorted((ROOT / "tests" / "e2e" / "fixtures").glob("*.vzs"))
+    paths += sorted((ROOT / "examples").rglob("*.vzs"))
     return [(str(p.relative_to(ROOT)), p.read_text()) for p in paths]
 
 

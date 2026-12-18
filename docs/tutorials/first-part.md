@@ -26,7 +26,7 @@ You should see `viczx-sculpt 0.4.6`.
 Start with a minimal `viczx-sculpt-Pipe` script that defines a single rectangular plate measuring `4 x 2 x 0.4` units centered at the origin:
 
 ```bash
-cat > bracket.sculta <<'EOF'
+cat > bracket.vzs <<'EOF'
 bracket = box(4, 2, 0.4)
 EOF
 ```
@@ -34,7 +34,7 @@ EOF
 Evaluate the script with `viczx-sculpt eval`:
 
 ```bash
-npx viczx-sculpt-3d eval bracket.sculta
+npx viczx-sculpt-3d eval bracket.vzs
 ```
 
 viczx-sculpt runs with strict manifold checking enabled by default and prints a compact observation:
@@ -55,10 +55,10 @@ Notice four fields in that line:
 
 ## Step 2: Cut holes, bevel vertical edges, and inspect a cross-section
 
-Now extend `bracket.sculta` using pipeline stages (`|`) to drill a central bore (`r = 0.5`), drill four corner mounting holes (`r = 0.2`) using an `at=[...]` coordinate list, bevel the vertical edges, assign a brushed slate PBR material, and measure the `z = 0` cross-section:
+Now extend `bracket.vzs` using pipeline stages (`|`) to drill a central bore (`r = 0.5`), drill four corner mounting holes (`r = 0.2`) using an `at=[...]` coordinate list, bevel the vertical edges, assign a brushed slate PBR material, and measure the `z = 0` cross-section:
 
 ```bash
-cat > bracket.sculta <<'EOF'
+cat > bracket.vzs <<'EOF'
 bracket = box(4, 2, 0.4)
   | cut(cyl(0.5, 1.0))
   | cut(cyl(0.2, 1.0), at=[(-1.4, -0.5, 0), (-1.4, 0.5, 0), (1.4, -0.5, 0), (1.4, 0.5, 0)])
@@ -71,7 +71,7 @@ EOF
 Run `eval` and emit a `.glb` mesh, a 4-view shaded PNG preview, and a 3-view orthographic SVG drawing in a single command:
 
 ```bash
-npx viczx-sculpt-3d eval bracket.sculta \
+npx viczx-sculpt-3d eval bracket.vzs \
   --out bracket.glb \
   --render bracket.png \
   --draw bracket.svg
@@ -106,7 +106,7 @@ Open `bracket.png` to inspect the 4-view preview (isometric, front, right, top) 
 By default, viczx-sculpt coordinates are in meters. When you author a physical part for a slicer, declare `units("mm")` at the top of the script and write dimensions directly in millimeters:
 
 ```bash
-cat > bracket-mm.sculta <<'EOF'
+cat > bracket-mm.vzs <<'EOF'
 units("mm")
 bracket = box(80, 40, 8)
   | cut(cyl(10, 20))
@@ -118,7 +118,7 @@ EOF
 Evaluate and export directly to `.3mf`:
 
 ```bash
-npx viczx-sculpt-3d eval bracket-mm.sculta --out bracket-mm.3mf
+npx viczx-sculpt-3d eval bracket-mm.vzs --out bracket-mm.3mf
 ```
 
 viczx-sculpt confirms `unit=mm` in the header and embeds `unit="millimeter"` inside the `.3mf` package:

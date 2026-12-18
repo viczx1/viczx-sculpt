@@ -376,7 +376,7 @@ def t4_06() -> None:
                 continue
             mid = m["id"]
             _, rep = h.run_viczx_sculpt_print_json(
-                ["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--printer", pid, "--material", mid],
+                ["check", str(h.FIXTURES_DIR / "box_meters.vzs"), "--printer", pid, "--material", mid],
                 allow_nonzero=True,
             )
             assert rep["printer_id"] == pid and rep["material_id"] == mid
@@ -398,17 +398,17 @@ def t4_06() -> None:
     )
 
 
-@h.test_case(id="T4-07", tier=4, feature_id="#15", title="Unit-roundtrip invariance: 0.04x0.03x0.02 m .sculta vs 40x30x20 mm .stl", requires=("viczx_sculpt_print",))
+@h.test_case(id="T4-07", tier=4, feature_id="#15", title="Unit-roundtrip invariance: 0.04x0.03x0.02 m .vzs vs 40x30x20 mm .stl", requires=("viczx_sculpt_print",))
 def t4_07() -> None:
     with h.temp_dir() as td:
         stl_path = h.write_binary_box_stl(pathlib.Path(td) / "box_40_30_20.stl", (40.0, 30.0, 20.0))
         _, r_viczx_sculpt = h.run_viczx_sculpt_print_json(
-            ["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--unit", "m", "--printer", "bambu_x1c"]
+            ["check", str(h.FIXTURES_DIR / "box_meters.vzs"), "--unit", "m", "--printer", "bambu_x1c"]
         )
         _, r_stl = h.run_viczx_sculpt_print_json(
             ["check", str(stl_path), "--unit", "mm", "--printer", "bambu_x1c"]
         )
-        h.assert_check_clean(r_viczx_sculpt, "box_meters.sculta --unit m")
+        h.assert_check_clean(r_viczx_sculpt, "box_meters.vzs --unit m")
         h.assert_check_clean(r_stl, "box_40_30_20.stl --unit mm")
         assert abs(r_viczx_sculpt["unit"]["scale_to_mm"] - 1000.0) < 1e-6
         assert abs(r_stl["unit"]["scale_to_mm"] - 1.0) < 1e-6
@@ -428,12 +428,12 @@ def t4_08() -> None:
         hm1, hm2 = td_p / "hp1.png", td_p / "hp2.png"
         t0 = time.monotonic()
         _, r1 = h.run_viczx_sculpt_print_json(
-            ["check", str(h.FIXTURES_DIR / "high_poly.sculta"), "--printer", "bambu_x1c", "--heatmap", str(hm1)],
+            ["check", str(h.FIXTURES_DIR / "high_poly.vzs"), "--printer", "bambu_x1c", "--heatmap", str(hm1)],
             allow_nonzero=True,
         )
         elapsed_ms = (time.monotonic() - t0) * 1000.0
         _, r2 = h.run_viczx_sculpt_print_json(
-            ["check", str(h.FIXTURES_DIR / "high_poly.sculta"), "--printer", "bambu_x1c", "--heatmap", str(hm2)],
+            ["check", str(h.FIXTURES_DIR / "high_poly.vzs"), "--printer", "bambu_x1c", "--heatmap", str(hm2)],
             allow_nonzero=True,
         )
         assert elapsed_ms < 5000.0, f"High-poly audit too slow: {elapsed_ms:.1f} ms"
@@ -446,13 +446,13 @@ def t4_08() -> None:
         assert hm1.read_bytes() == hm2.read_bytes(), "High-poly heatmap PNG bytes differed across runs"
 
 
-@h.test_case(id="T4-09", tier=4, feature_id="#18", title="Auto-orientation determinism & z0=0 on functional_bracket.sculta & upside_down_t.sculta", requires=("viczx_sculpt_print",))
+@h.test_case(id="T4-09", tier=4, feature_id="#18", title="Auto-orientation determinism & z0=0 on functional_bracket.vzs & upside_down_t.vzs", requires=("viczx_sculpt_print",))
 def t4_09() -> None:
     with h.temp_dir() as td:
         td_p = pathlib.Path(td)
         for fname, expect_rotated, expect_printable in (
-            ("functional_bracket.sculta", False, False),
-            ("upside_down_t.sculta", True, True),
+            ("functional_bracket.vzs", False, False),
+            ("upside_down_t.vzs", True, True),
         ):
             s1, s2 = td_p / f"{fname}_1.stl", td_p / f"{fname}_2.stl"
             _, j1 = h.run_viczx_sculpt_print_json(["orient", str(h.FIXTURES_DIR / fname), "--out", str(s1)])
@@ -492,10 +492,10 @@ def t4_10() -> None:
         out_3mf = td_p / "enclosure.3mf"
         out_step = td_p / "enclosure.step"
         _, e3 = h.run_viczx_sculpt_print_json(
-            ["export", str(h.FIXTURES_DIR / "multi_color_enclosure.sculta"), "--printer", "bambu_p1s", "--material", "PETG", "--out", str(out_3mf)]
+            ["export", str(h.FIXTURES_DIR / "multi_color_enclosure.vzs"), "--printer", "bambu_p1s", "--material", "PETG", "--out", str(out_3mf)]
         )
         _, est = h.run_viczx_sculpt_print_json(
-            ["export", str(h.FIXTURES_DIR / "multi_color_enclosure.sculta"), "--out", str(out_step)]
+            ["export", str(h.FIXTURES_DIR / "multi_color_enclosure.vzs"), "--out", str(out_step)]
         )
         assert e3["ok"] is True and e3["parts"] == 2 and e3["printer_id"] == "bambu_p1s" and e3["material_id"] == "PETG"
         assert est["ok"] is True and est["parts"] == 2
@@ -523,8 +523,8 @@ def t4_11() -> None:
             mcp.initialize()
             tools = mcp.tools_list()
             assert {t["name"] for t in tools} == {"print_check", "print_prep", "print_export", "print_profiles"}
-            chk_args = h.build_mcp_tool_args(tools, "print_check", input_path=str(h.FIXTURES_DIR / "box_meters.sculta"))
-            prep_args = h.build_mcp_tool_args(tools, "print_prep", input_path=str(h.FIXTURES_DIR / "box_meters.sculta"))
+            chk_args = h.build_mcp_tool_args(tools, "print_check", input_path=str(h.FIXTURES_DIR / "box_meters.vzs"))
+            prep_args = h.build_mcp_tool_args(tools, "print_prep", input_path=str(h.FIXTURES_DIR / "box_meters.vzs"))
             first_check = None
             for i in range(20):
                 slot = i % 5
@@ -565,7 +565,7 @@ def t4_11() -> None:
                     exp_args = h.build_mcp_tool_args(
                         tools,
                         "print_export",
-                        input_path=str(h.FIXTURES_DIR / "box_meters.sculta"),
+                        input_path=str(h.FIXTURES_DIR / "box_meters.vzs"),
                         out_path=str(out_3mf),
                     )
                     res = mcp.tools_call("print_export", exp_args)
@@ -583,11 +583,11 @@ def t4_11() -> None:
 def t4_12() -> None:
     # 1. Hollow shell: MSLA flags 34 mm unsupported bridge (>2.5 mm); drain holes reduce volume & bed contact; SLS self-supports
     _, closed_rep = h.run_viczx_sculpt_print_json(
-        ["check", str(h.FIXTURES_DIR / "hollow_closed.sculta"), "--printer", "elegoo_saturn_4_ultra", "--material", "RESIN_STD"],
+        ["check", str(h.FIXTURES_DIR / "hollow_closed.vzs"), "--printer", "elegoo_saturn_4_ultra", "--material", "RESIN_STD"],
         allow_nonzero=True,
     )
     _, drained_rep = h.run_viczx_sculpt_print_json(
-        ["check", str(h.FIXTURES_DIR / "hollow_drained.sculta"), "--printer", "elegoo_saturn_4_ultra", "--material", "RESIN_STD"],
+        ["check", str(h.FIXTURES_DIR / "hollow_drained.vzs"), "--printer", "elegoo_saturn_4_ultra", "--material", "RESIN_STD"],
         allow_nonzero=True,
     )
     assert closed_rep["printable"] is False and closed_rep["checks"]["bridges"] == "fail"
@@ -595,20 +595,20 @@ def t4_12() -> None:
     assert drained_rep["stats"]["volume_cm3"] < closed_rep["stats"]["volume_cm3"]
     assert drained_rep["stats"]["bed_contact_area_mm2"] < closed_rep["stats"]["bed_contact_area_mm2"]
     _, drained_sls = h.run_viczx_sculpt_print_json(
-        ["check", str(h.FIXTURES_DIR / "hollow_drained.sculta"), "--printer", "formlabs_fuse_1p", "--material", "SLS_PA12"],
+        ["check", str(h.FIXTURES_DIR / "hollow_drained.vzs"), "--printer", "formlabs_fuse_1p", "--material", "SLS_PA12"],
     )
     h.assert_check_clean(drained_sls, "hollow_drained on SLS Fuse 1+")
 
     # 2. Overhang cone (56.2 deg): fails MSLA (30 deg), warns FDM (50 deg), passes SLS (90 deg)
     _, cone_sla = h.run_viczx_sculpt_print_json(
-        ["check", str(h.FIXTURES_DIR / "overhang_cone.sculta"), "--printer", "elegoo_saturn_4_ultra", "--material", "RESIN_STD"],
+        ["check", str(h.FIXTURES_DIR / "overhang_cone.vzs"), "--printer", "elegoo_saturn_4_ultra", "--material", "RESIN_STD"],
         allow_nonzero=True,
     )
     _, cone_fdm = h.run_viczx_sculpt_print_json(
-        ["check", str(h.FIXTURES_DIR / "overhang_cone.sculta"), "--printer", "bambu_x1c", "--material", "PLA"],
+        ["check", str(h.FIXTURES_DIR / "overhang_cone.vzs"), "--printer", "bambu_x1c", "--material", "PLA"],
     )
     _, cone_sls = h.run_viczx_sculpt_print_json(
-        ["check", str(h.FIXTURES_DIR / "overhang_cone.sculta"), "--printer", "formlabs_fuse_1p", "--material", "SLS_PA12"],
+        ["check", str(h.FIXTURES_DIR / "overhang_cone.vzs"), "--printer", "formlabs_fuse_1p", "--material", "SLS_PA12"],
     )
     assert cone_sla["printable"] is False and cone_sla["checks"]["overhangs"] == "fail"
     assert cone_fdm["printable"] is True and cone_fdm["checks"]["overhangs"] == "warn"
@@ -616,7 +616,7 @@ def t4_12() -> None:
 
     # 3. Multi-part SLS batch: clearance >= 0.50 mm (5.0 mm actual), bridges pass, and 3-part .3mf export
     _, sls_rep = h.run_viczx_sculpt_print_json(
-        ["check", str(h.FIXTURES_DIR / "sls_batch.sculta"), "--printer", "formlabs_fuse_1p", "--material", "SLS_PA12"],
+        ["check", str(h.FIXTURES_DIR / "sls_batch.vzs"), "--printer", "formlabs_fuse_1p", "--material", "SLS_PA12"],
     )
     h.assert_check_clean(sls_rep, "SLS batch on Fuse 1+")
     assert sls_rep["checks"]["bridges"] == "pass" and sls_rep["stats"]["bridge_face_count"] > 0
@@ -624,7 +624,7 @@ def t4_12() -> None:
     with h.temp_dir() as td:
         sls_3mf = pathlib.Path(td) / "sls_batch.3mf"
         _, exp = h.run_viczx_sculpt_print_json(
-            ["export", str(h.FIXTURES_DIR / "sls_batch.sculta"), "--printer", "formlabs_fuse_1p", "--material", "SLS_PA12", "--out", str(sls_3mf)],
+            ["export", str(h.FIXTURES_DIR / "sls_batch.vzs"), "--printer", "formlabs_fuse_1p", "--material", "SLS_PA12", "--out", str(sls_3mf)],
         )
         assert exp["ok"] is True and exp["parts"] == 3
         m3 = h.inspect_3mf(sls_3mf)

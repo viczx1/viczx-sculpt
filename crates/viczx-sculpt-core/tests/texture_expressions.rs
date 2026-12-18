@@ -7,7 +7,7 @@ use viczx_sculpt_core::texexpr;
 use viczx_sculpt_core::texture::{self, Texture};
 use viczx_sculpt_core::{Material, PolyMesh};
 
-/// The four recipes from SKILL.md, as written in examples/texture_expressions.sculta.
+/// The four recipes from SKILL.md, as written in examples/texture_expressions.vzs.
 const RECIPES: [&str; 4] = [
     "v = fbm(p*3, 5); veins = pow(1 - abs(sin((p.x + 3*v)*4)), 3); color = mix(rgb(0.92,0.91,0.88), rgb(0.25,0.28,0.35), veins); rough = 0.15 + 0.2*v; height = veins*0.002",
     "s = hexgrid(p*7); tone = fbm(p*4, 3); color = mix(hex('#3d5a2a'), hex('#8fa860'), tone) * (0.55 + 0.45*s); rough = 0.45; height = smoothstep(0, 0.4, s)*0.01",

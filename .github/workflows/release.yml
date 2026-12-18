@@ -59,7 +59,7 @@ jobs:
         run: |
           bin="target/${{ matrix.target }}/release/viczx-sculpt${{ matrix.exe }}"
           "$bin" --version
-          "$bin" eval --strict --scene --out smoke.glb --render smoke.png examples/creature.sculta
+          "$bin" eval --strict --scene --out smoke.glb --render smoke.png examples/creature.vzs
           test -s smoke.glb && test -s smoke.png
 
       - name: Package

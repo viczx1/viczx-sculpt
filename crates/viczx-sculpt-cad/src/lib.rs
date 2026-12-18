@@ -66,7 +66,7 @@ pub enum LoadedCadInput {
     Scene(Scene),
 }
 
-/// Load a `.sculta`, `.step`/`.stp`, `.glb`, `.obj`, or `.stl` file from disk.
+/// Load a `.vzs`, `.step`/`.stp`, `.glb`, `.obj`, or `.stl` file from disk.
 pub fn load_cad_path(path: &Path) -> Result<LoadedCadInput> {
     load_cad_path_with_roots(path, &[])
 }
@@ -76,7 +76,7 @@ fn check_root(roots: &[PathBuf], p: &Path, what: &str) -> Result<()> {
         .map_err(|e| CadError::Io(std::io::Error::new(std::io::ErrorKind::PermissionDenied, e)))
 }
 
-/// Like [`load_cad_path`], but the file (and any `load()` in a `.sculta` script) must be under
+/// Like [`load_cad_path`], but the file (and any `load()` in a `.vzs` script) must be under
 /// `roots` (empty = unrestricted).
 pub fn load_cad_path_with_roots(path: &Path, roots: &[PathBuf]) -> Result<LoadedCadInput> {
     check_root(roots, path, "input path")?;
@@ -111,13 +111,13 @@ pub fn load_cad_bytes_with_roots(
             let mesh = import_mesh_bytes(bytes, ext).map_err(CadError::InvalidGeometry)?;
             Ok(LoadedCadInput::Mesh(mesh))
         }
-        "sculta" | "viczx-sculpt" | "" => {
+        "vzs" | "viczx-sculpt" | "sculta" | "" => {
             let src = std::str::from_utf8(bytes)
                 .map_err(|e| CadError::Lang(format!("non-UTF8 viczx-sculpt script: {e}")))?;
             eval_viczx_sculpt_scene(src, roots)
         }
         other => Err(CadError::InvalidOption(format!(
-            "unsupported input extension '.{other}' (supported: .sculta, .step, .stp, .glb, .obj, .stl)"
+            "unsupported input extension '.{other}' (supported: .vzs, .step, .stp, .glb, .obj, .stl)"
         ))),
     }
 }

@@ -4950,7 +4950,7 @@ fn boolean_op_unchecked(
 /// Last resort for a result with open or non-manifold edges: redo the boolean with both operands
 /// reflected through an axis and reflect the result back. Negating a coordinate is exact, but it
 /// changes the order of every floating-point decision, so a seam that grazed in one frame
-/// usually resolves cleanly in another (wrong-nebula/sculta#161).
+/// usually resolves cleanly in another (a bug reported against the original engine).
 fn mirrored_retry(
     a: &PolyMesh,
     b: &PolyMesh,

@@ -292,7 +292,7 @@ def t3_01() -> None:
     with h.temp_dir() as td:
         out_3mf = pathlib.Path(td) / "cross.3mf"
         _, exp_json = h.run_viczx_sculpt_print_json(
-            ["export", str(h.FIXTURES_DIR / "multi_color_ams.sculta"), "--out", str(out_3mf)]
+            ["export", str(h.FIXTURES_DIR / "multi_color_ams.vzs"), "--out", str(out_3mf)]
         )
         assert exp_json.get("ok") is True
         info = h.inspect_3mf(out_3mf)
@@ -311,7 +311,7 @@ def t3_02() -> None:
         any_entities={"manifold", "lib3mf", "trimesh"},
         all_keywords=("watertight",),
     )
-    _, rep = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--printer", "bambu_x1c"])
+    _, rep = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "box_meters.vzs"), "--printer", "bambu_x1c"])
     h.assert_check_clean(rep, "box_meters check")
     assert rep.get("printer_id") == "bambu_x1c"
     sz = h.extract_bbox_size_mm(rep)
@@ -342,7 +342,7 @@ def t3_04() -> None:
     ids = {h.printer_id_of(p) for p in h.extract_printers(prof)}
     assert "voron_24_300" in ids
     _, rep = h.run_viczx_sculpt_print_json(
-        ["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--printer", "voron_24_300", "--material", "ABS"]
+        ["check", str(h.FIXTURES_DIR / "box_meters.vzs"), "--printer", "voron_24_300", "--material", "ABS"]
     )
     h.assert_check_clean(rep, "voron_24_300 + ABS")
     assert rep.get("printer_id") == "voron_24_300"
@@ -361,7 +361,7 @@ def t3_05() -> None:
     with h.temp_dir() as td:
         step = pathlib.Path(td) / "cad.step"
         _, exp_json = h.run_viczx_sculpt_print_json(
-            ["export", str(h.FIXTURES_DIR / "functional_bracket.sculta"), "--out", str(step)]
+            ["export", str(h.FIXTURES_DIR / "functional_bracket.vzs"), "--out", str(step)]
         )
         assert exp_json.get("ok") is True
         step_info = h.inspect_step(step)
@@ -438,7 +438,7 @@ def t3_08() -> None:
         for r in results
     ), f"Expected valid DOI/arXiv metadata in paper RAG results: {results!r}"
     proc, rep = h.run_viczx_sculpt_print_json(
-        ["check", str(h.FIXTURES_DIR / "thin_wall.sculta"), "--printer", "bambu_x1c"],
+        ["check", str(h.FIXTURES_DIR / "thin_wall.vzs"), "--printer", "bambu_x1c"],
         allow_nonzero=True,
     )
     assert proc.returncode == 3
@@ -664,7 +664,7 @@ def t3_13() -> None:
             assert mat in mat_ids
 
             _, chk = h.run_viczx_sculpt_print_json(
-                ["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--printer", expect_pid, "--material", mat]
+                ["check", str(h.FIXTURES_DIR / "box_meters.vzs"), "--printer", expect_pid, "--material", mat]
             )
             h.assert_check_clean(chk, f"{expect_pid} + {mat}")
             assert chk.get("printer_id") == expect_pid
@@ -675,7 +675,7 @@ def t3_13() -> None:
 
             out = td_p / f"{tech}.3mf"
             h.run_viczx_sculpt_print_json(
-                ["export", str(h.FIXTURES_DIR / "box_meters.sculta"), "--printer", expect_pid, "--material", mat, "--out", str(out)]
+                ["export", str(h.FIXTURES_DIR / "box_meters.vzs"), "--printer", expect_pid, "--material", mat, "--out", str(out)]
             )
             info = h.inspect_3mf(out)
             assert info["unit"] == "millimeter"
@@ -683,19 +683,19 @@ def t3_13() -> None:
     assert len(set(masses)) == 3, f"Expected distinct masses across PLA/RESIN_STD/SLS_PA12, got {masses}"
 
 
-@h.test_case(id="T3-14", tier=3, feature_id="#15", title="box_meters.sculta -> check --unit m -> export --unit m -> verify mm coords in .3mf and .step", requires=("viczx_sculpt_print",))
+@h.test_case(id="T3-14", tier=3, feature_id="#15", title="box_meters.vzs -> check --unit m -> export --unit m -> verify mm coords in .3mf and .step", requires=("viczx_sculpt_print",))
 def t3_14() -> None:
     with h.temp_dir() as td:
         td_p = pathlib.Path(td)
-        _, chk = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--unit", "m", "--printer", "bambu_x1c"])
+        _, chk = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "box_meters.vzs"), "--unit", "m", "--printer", "bambu_x1c"])
         h.assert_check_clean(chk, "box_meters unit m")
         assert chk.get("unit", {}).get("scale_to_mm") == 1000.0
         chk_sz = h.extract_bbox_size_mm(chk)
         assert chk_sz is not None and all(abs(a - b) < 0.5 for a, b in zip(sorted(chk_sz), [20.0, 30.0, 40.0]))
         out_3mf = td_p / "u.3mf"
         out_step = td_p / "u.step"
-        h.run_viczx_sculpt_print_json(["export", str(h.FIXTURES_DIR / "box_meters.sculta"), "--unit", "m", "--out", str(out_3mf)])
-        h.run_viczx_sculpt_print_json(["export", str(h.FIXTURES_DIR / "box_meters.sculta"), "--unit", "m", "--out", str(out_step)])
+        h.run_viczx_sculpt_print_json(["export", str(h.FIXTURES_DIR / "box_meters.vzs"), "--unit", "m", "--out", str(out_3mf)])
+        h.run_viczx_sculpt_print_json(["export", str(h.FIXTURES_DIR / "box_meters.vzs"), "--unit", "m", "--out", str(out_step)])
         m3 = h.inspect_3mf(out_3mf)
         st = h.inspect_step(out_step)
         assert all(abs(a - b) < 0.5 for a, b in zip(sorted(m3["size"]), [20.0, 30.0, 40.0]))
@@ -709,7 +709,7 @@ def t3_15() -> None:
             'a = box(0.03, 0.03, 0.02, z0=0) | shell(0.0003, open_top=true)\n'
             'b = cone(0.010, 0.040, 0.020, at=(0.025, 0, 0), z0=0)\n'
         )
-        p = pathlib.Path(td) / "multi_defect.sculta"
+        p = pathlib.Path(td) / "multi_defect.vzs"
         p.write_text(bad_script, encoding="utf-8")
         proc, rep = h.run_viczx_sculpt_print_json(["check", str(p), "--printer", "bambu_a1_mini"], allow_nonzero=True)
         assert proc.returncode == 3
@@ -729,7 +729,7 @@ def t3_16() -> None:
         td_p = pathlib.Path(td)
         hm = td_p / "bridge_hm.png"
         proc, rep = h.run_viczx_sculpt_print_json(
-            ["check", str(h.FIXTURES_DIR / "unsupported_ceiling.sculta"), "--printer", "bambu_a1_mini", "--heatmap", str(hm)],
+            ["check", str(h.FIXTURES_DIR / "unsupported_ceiling.vzs"), "--printer", "bambu_a1_mini", "--heatmap", str(hm)],
             allow_nonzero=True,
         )
         assert proc.returncode == 3 and rep.get("printable") is False
@@ -739,7 +739,7 @@ def t3_16() -> None:
         assert info["width"] == info["height"] >= 128 and info["distinct_colors_sampled"] >= 3
 
         bvc_proc, bvc_rep = h.run_viczx_sculpt_print_json(
-            ["check", str(h.FIXTURES_DIR / "bridge_vs_cantilever.sculta"), "--printer", "bambu_a1_mini", "--material", "PLA"],
+            ["check", str(h.FIXTURES_DIR / "bridge_vs_cantilever.vzs"), "--printer", "bambu_a1_mini", "--material", "PLA"],
             allow_nonzero=True,
         )
         assert bvc_proc.returncode == 3 and bvc_rep.get("printable") is False
@@ -754,7 +754,7 @@ def t3_16() -> None:
         # Clean part renders 0 red pixels; failing part with visible Critical faces renders >0 red pixels
         clean_hm = td_p / "clean_hm.png"
         clean_proc, clean_rep = h.run_viczx_sculpt_print_json(
-            ["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--printer", "bambu_x1c", "--heatmap", str(clean_hm)]
+            ["check", str(h.FIXTURES_DIR / "box_meters.vzs"), "--printer", "bambu_x1c", "--heatmap", str(clean_hm)]
         )
         assert clean_proc.returncode == 0 and clean_rep.get("printable") is True
         clean_info = h.inspect_png(clean_hm)
@@ -763,7 +763,7 @@ def t3_16() -> None:
 
         fail_hm = td_p / "fail_visible_hm.png"
         fail_proc, fail_rep = h.run_viczx_sculpt_print_json(
-            ["check", str(h.FIXTURES_DIR / "functional_bracket.sculta"), "--printer", "bambu_x1c", "--heatmap", str(fail_hm)],
+            ["check", str(h.FIXTURES_DIR / "functional_bracket.vzs"), "--printer", "bambu_x1c", "--heatmap", str(fail_hm)],
             allow_nonzero=True,
         )
         assert fail_proc.returncode == 3 and fail_rep.get("printable") is False
@@ -777,13 +777,13 @@ def t3_16() -> None:
 def t3_17() -> None:
     with h.temp_dir() as td:
         before_proc, before = h.run_viczx_sculpt_print_json(
-            ["check", str(h.FIXTURES_DIR / "upside_down_t.sculta"), "--printer", "bambu_x1c"],
+            ["check", str(h.FIXTURES_DIR / "upside_down_t.vzs"), "--printer", "bambu_x1c"],
             allow_nonzero=True,
         )
         assert before_proc.returncode == 3 and before.get("printable") is False
         h.assert_check_flags(before, ("overhang", "bridge", "ceiling", "support"), "raw upside_down_t")
         oriented = pathlib.Path(td) / "t_fixed.stl"
-        _, ori_json = h.run_viczx_sculpt_print_json(["orient", str(h.FIXTURES_DIR / "upside_down_t.sculta"), "--out", str(oriented)])
+        _, ori_json = h.run_viczx_sculpt_print_json(["orient", str(h.FIXTURES_DIR / "upside_down_t.vzs"), "--out", str(oriented)])
         assert ori_json.get("rotated_from_input") is True
         assert ori_json.get("report", {}).get("printable") is True
         assert abs(h.inspect_stl(oriented)["bbox_min"][2]) < 1e-2
@@ -793,12 +793,12 @@ def t3_17() -> None:
         assert abs(before["stats"]["volume_cm3"] - after["stats"]["volume_cm3"]) < 0.1
 
 
-@h.test_case(id="T3-18", tier=3, feature_id="#19", title="Multi-color .sculta -> export --orient --out multi.3mf -> full XML/config/thumbnail verification", requires=("viczx_sculpt_print",))
+@h.test_case(id="T3-18", tier=3, feature_id="#19", title="Multi-color .vzs -> export --orient --out multi.3mf -> full XML/config/thumbnail verification", requires=("viczx_sculpt_print",))
 def t3_18() -> None:
     with h.temp_dir() as td:
         out = pathlib.Path(td) / "multi_oriented.3mf"
         _, exp_json = h.run_viczx_sculpt_print_json(
-            ["export", str(h.FIXTURES_DIR / "multi_color_ams.sculta"), "--printer", "bambu_x1c", "--material", "PLA", "--orient", "--out", str(out)]
+            ["export", str(h.FIXTURES_DIR / "multi_color_ams.vzs"), "--printer", "bambu_x1c", "--material", "PLA", "--orient", "--out", str(out)]
         )
         assert exp_json.get("ok") is True and exp_json.get("oriented") is True
         info = h.inspect_3mf(out)
@@ -836,7 +836,7 @@ def t3_19() -> None:
                 h.build_mcp_tool_args(
                     tools,
                     "print_check",
-                    input_path=str(h.FIXTURES_DIR / "upside_down_t.sculta"),
+                    input_path=str(h.FIXTURES_DIR / "upside_down_t.vzs"),
                     printer="bambu_x1c",
                 ),
             )
@@ -849,7 +849,7 @@ def t3_19() -> None:
                 h.build_mcp_tool_args(
                     tools,
                     "print_prep",
-                    input_path=str(h.FIXTURES_DIR / "upside_down_t.sculta"),
+                    input_path=str(h.FIXTURES_DIR / "upside_down_t.vzs"),
                     printer="bambu_x1c",
                 ),
             )
@@ -863,7 +863,7 @@ def t3_19() -> None:
                 h.build_mcp_tool_args(
                     tools,
                     "print_export",
-                    input_path=str(h.FIXTURES_DIR / "upside_down_t.sculta"),
+                    input_path=str(h.FIXTURES_DIR / "upside_down_t.vzs"),
                     out_path=str(out),
                     printer="bambu_x1c",
                     orient=True,
@@ -895,13 +895,13 @@ def t3_20() -> None:
         out_3mf = td_p / "final.3mf"
         out_step = td_p / "final.step"
         before_proc, before = h.run_viczx_sculpt_print_json(
-            ["check", str(h.FIXTURES_DIR / "upside_down_t.sculta"), "--heatmap", str(hm1)],
+            ["check", str(h.FIXTURES_DIR / "upside_down_t.vzs"), "--heatmap", str(hm1)],
             allow_nonzero=True,
         )
         assert before_proc.returncode == 3
         h.assert_check_flags(before, ("overhang", "bridge", "ceiling", "support"), "closed-loop raw check")
 
-        _, ori_json = h.run_viczx_sculpt_print_json(["orient", str(h.FIXTURES_DIR / "upside_down_t.sculta"), "--out", str(oriented)])
+        _, ori_json = h.run_viczx_sculpt_print_json(["orient", str(h.FIXTURES_DIR / "upside_down_t.vzs"), "--out", str(oriented)])
         assert ori_json.get("rotated_from_input") is True
 
         after_proc, after = h.run_viczx_sculpt_print_json(["check", str(oriented), "--unit", "mm", "--heatmap", str(hm2)])

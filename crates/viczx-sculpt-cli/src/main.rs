@@ -76,7 +76,7 @@ fn print_help() {
                                  Flags override the env vars.\n\
          \n\
          EXAMPLES:\n\
-           viczx-sculpt eval --scene --out scene.glb --render preview.png scene.sculta\n\
+           viczx-sculpt eval --scene --out scene.glb --render preview.png scene.vzs\n\
            viczx-sculpt spec --topic deform     # also: curves, uv, remesh, scene\n\
          \n\
          EXIT CODES:\n\
@@ -854,7 +854,7 @@ fn paint_to_eval_args(rest: &[String]) -> Vec<String> {
     } else {
         format!("model = load({path_lit})\n")
     };
-    let tmp = std::env::temp_dir().join(format!("viczx_paint_{}.sculta", process::id()));
+    let tmp = std::env::temp_dir().join(format!("viczx_paint_{}.vzs", process::id()));
     if let Err(e) = std::fs::write(&tmp, format!("{prelude}{script_src}\n")) {
         eprintln!("ERR: cannot write temporary script '{}': {e}", tmp.display());
         process::exit(2);

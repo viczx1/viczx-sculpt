@@ -1319,7 +1319,7 @@ def propose_llm_patch(
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/wrong-nebula/sculta",
+            "HTTP-Referer": "https://github.com/viczx1/viczx-sculpt",
             "X-Title": "viczx-sculpt-colab-autoresearch",
         },
         method="POST",

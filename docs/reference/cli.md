@@ -43,7 +43,7 @@ viczx-sculpt ships two command-line executables backed by the same `viczx-sculpt
 ### `render`
 
 - Native: `viczx-sculpt render [--dialect pipe|compact] [--unit m|cm|mm|um|in|ft] [--scene] [--view quad|front|back|right|left|top|iso] [--size 512] --out preview.png [file|-]`
-- Native explicit camera: `viczx-sculpt render --camera frame.json --out preview.png scene.sculta`.
+- Native explicit camera: `viczx-sculpt render --camera frame.json --out preview.png scene.vzs`.
   One file describes one frame, e.g.
   `{"eye":[3,-4,2],"target":[0,0,0],"up":[0,0,1],"width":800,"height":600,"ortho_height":4}`.
   Vectors use viczx-sculpt scene units and axes (Z up). Supply exactly one vertical projection

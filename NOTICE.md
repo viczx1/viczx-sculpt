@@ -8,7 +8,7 @@ See `LICENSE`. All original copyright remains with its authors.
 
 ## Changes in this version (2026-12-10)
 
-- Renamed the crates, binaries and package to viczx-sculpt (`.sculta` script files still open).
+- Renamed the crates, binaries and package to viczx-sculpt (old script files still open).
 - New operations: `displace(amp, scale, seed, octaves)`, `budget(tris)`, `uv_box(scale)`.
 - New primitives: `rock(r, segs, seed, rough)`, `terrain(sx, sy, height, nx, ny, seed, base)`,
   `stairs(width, depth, height, steps)`.
@@ -37,7 +37,7 @@ See `LICENSE`. All original copyright remains with its authors.
   formulas, `ribs()`, `wrap()`.
 - `material("preset")` with 40 physical presets and the glTF clearcoat, sheen, specular, volume and anisotropy
   extensions.
-- CI fixes from the original rename: the print and CAD add-ons accept `.sculta` again; the STEP verifier option;
+- CI fixes from the original rename: the print and CAD add-ons accept the old script extension again; the STEP verifier option;
   Intel macOS release builds on macOS 14.
 
 ## Changes in 0.5.0 (2026-12-14)
@@ -56,7 +56,7 @@ See `LICENSE`. All original copyright remains with its authors.
   matching environment variables raise the size limits.
 - `allow(kind, part, other)` marks intended overlaps, gaps, thin parts and separate shells; three or more identical
   shells in one part no longer warn; the contact check covers eight times as many pairs.
-- Booleans that would leave open edges are retried once in a mirrored frame (fixes wrong-nebula/sculta#161).
+- Booleans that would leave open edges are retried once in a mirrored frame.
 - Layered painting: `layer(...)` with masks (up/down/side, direction, height, sphere/box regions, cavity, edges,
   noise), a texture expression language (`paint(expr=...)`, `layer(expr=...)`), and photo projection
   (`layer("image", image=, project=)`, PNG/JPEG through `png` and `jpeg-decoder`). Emissive maps in `.glb`.
@@ -66,3 +66,7 @@ See `LICENSE`. All original copyright remains with its authors.
 
 The prebuilt WebAssembly module of the original is not included: it did not contain these changes.
 Rebuild it with `npm run build:wasm` (needs the wasm32 target) before publishing an npm package.
+
+## Changes in 0.9.0
+
+- Script files now use the `.vzs` extension (old script files still open). Leftover upstream names, links and sample metadata were removed; the credit above stays.

@@ -1007,13 +1007,13 @@ def t2_14_2() -> None:
 
 @h.test_case(id="T2-14-3", tier=2, feature_id="#14", title="Unknown --printer bar on check exits non-zero", requires=("viczx_sculpt_print",))
 def t2_14_3() -> None:
-    proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--printer", "unknown_printer_bar"])
+    proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "box_meters.vzs"), "--printer", "unknown_printer_bar"])
     assert proc.returncode != 0
 
 
 @h.test_case(id="T2-14-4", tier=2, feature_id="#14", title="Unknown --material baz on check exits non-zero", requires=("viczx_sculpt_print",))
 def t2_14_4() -> None:
-    proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--material", "UNOBTANIUM_99"])
+    proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "box_meters.vzs"), "--material", "UNOBTANIUM_99"])
     assert proc.returncode != 0
 
 
@@ -1052,26 +1052,26 @@ def t2_14_5() -> None:
         f"Expected FDM/SLA/SLS threshold metadata to differ: {fdm_sig} vs {sla_sig} vs {sls_sig}"
     )
 
-    # 2. Behavioral differentiation on 56.31 deg overhang_cone.sculta: FDM & SLA flag overhang; SLS (powder bed) does not
+    # 2. Behavioral differentiation on 56.31 deg overhang_cone.vzs: FDM & SLA flag overhang; SLS (powder bed) does not
     _, fdm_rep = h.run_viczx_sculpt_print_json(
-        ["check", str(h.FIXTURES_DIR / "overhang_cone.sculta"), "--printer", "bambu_x1c", "--material", "PLA"],
+        ["check", str(h.FIXTURES_DIR / "overhang_cone.vzs"), "--printer", "bambu_x1c", "--material", "PLA"],
         allow_nonzero=True,
     )
     h.assert_check_flags(fdm_rep, ("overhang", "angle", "support"), "FDM overhang_cone")
 
     _, sla_rep = h.run_viczx_sculpt_print_json(
-        ["check", str(h.FIXTURES_DIR / "overhang_cone.sculta"), "--printer", "elegoo_saturn_4_ultra", "--material", "RESIN_STD"],
+        ["check", str(h.FIXTURES_DIR / "overhang_cone.vzs"), "--printer", "elegoo_saturn_4_ultra", "--material", "RESIN_STD"],
         allow_nonzero=True,
     )
     h.assert_check_flags(sla_rep, ("overhang", "angle", "support"), "SLA overhang_cone")
 
     _, sls_rep = h.run_viczx_sculpt_print_json(
-        ["check", str(h.FIXTURES_DIR / "overhang_cone.sculta"), "--printer", "formlabs_fuse_1p", "--material", "SLS_PA12"],
+        ["check", str(h.FIXTURES_DIR / "overhang_cone.vzs"), "--printer", "formlabs_fuse_1p", "--material", "SLS_PA12"],
         allow_nonzero=True,
     )
     sls_issues = "\n".join(h.extract_issue_texts(sls_rep))
     assert not any(k in sls_issues for k in ("overhang", "angle")), (
-        f"SLS (powder bed) must not flag overhang on overhang_cone.sculta: {sls_rep}"
+        f"SLS (powder bed) must not flag overhang on overhang_cone.vzs: {sls_rep}"
     )
     h.assert_check_clean(sls_rep, "SLS overhang_cone")
 
@@ -1082,25 +1082,25 @@ def t2_14_5() -> None:
 
 @h.test_case(id="T2-15-1", tier=2, feature_id="#15", title="Invalid --unit km exits non-zero", requires=("viczx_sculpt_print",))
 def t2_15_1() -> None:
-    proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--unit", "km"])
+    proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "box_meters.vzs"), "--unit", "km"])
     assert proc.returncode != 0
 
 
 @h.test_case(id="T2-15-2", tier=2, feature_id="#15", title="Negative --scale -1.0 exits non-zero", requires=("viczx_sculpt_print",))
 def t2_15_2() -> None:
-    proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--scale", "-1.0"])
+    proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "box_meters.vzs"), "--scale", "-1.0"])
     assert proc.returncode != 0
 
 
 @h.test_case(id="T2-15-3", tier=2, feature_id="#15", title="Zero --scale 0 exits non-zero", requires=("viczx_sculpt_print",))
 def t2_15_3() -> None:
-    proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--scale", "0"])
+    proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "box_meters.vzs"), "--scale", "0"])
     assert proc.returncode != 0
 
 
 @h.test_case(id="T2-15-4", tier=2, feature_id="#15", title="Non-numeric --scale abc exits non-zero", requires=("viczx_sculpt_print",))
 def t2_15_4() -> None:
-    proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--scale", "abc"])
+    proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "box_meters.vzs"), "--scale", "abc"])
     assert proc.returncode != 0
 
 
@@ -1124,35 +1124,35 @@ def t2_15_5() -> None:
 
 @h.test_case(id="T2-16-1", tier=2, feature_id="#16", title="bambu_p1s front-left 18x28 mm cutter exclusion zone flagged", requires=("viczx_sculpt_print",))
 def t2_16_1() -> None:
-    _, p1s_rep = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "p1s_cutter_zone.sculta"), "--printer", "bambu_p1s"], allow_nonzero=True)
+    _, p1s_rep = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "p1s_cutter_zone.vzs"), "--printer", "bambu_p1s"], allow_nonzero=True)
     h.assert_check_flags(p1s_rep, ("cutter", "exclusion", "zone", "bound", "fit", "corner"), "p1s cutter exclusion")
 
 
 @h.test_case(id="T2-16-2", tier=2, feature_id="#16", title="bambu_h2d_dual (300 mm) vs bambu_h2d_single (325 mm) X-reach difference", requires=("viczx_sculpt_print",))
 def t2_16_2() -> None:
-    _, single_rep = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "h2d_dual_span.sculta"), "--printer", "bambu_h2d_single"])
+    _, single_rep = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "h2d_dual_span.vzs"), "--printer", "bambu_h2d_single"])
     h.assert_check_clean(single_rep, "320mm span on bambu_h2d_single")
-    _, dual_rep = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "h2d_dual_span.sculta"), "--printer", "bambu_h2d_dual"], allow_nonzero=True)
+    _, dual_rep = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "h2d_dual_span.vzs"), "--printer", "bambu_h2d_dual"], allow_nonzero=True)
     h.assert_check_flags(dual_rep, ("volume", "bound", "fit", "zone", "exceed", "x", "dual"), "320mm span on bambu_h2d_dual")
 
 
 @h.test_case(id="T2-16-3", tier=2, feature_id="#16", title="Tall unstable part tipping / bed adhesion flagged", requires=("viczx_sculpt_print",))
 def t2_16_3() -> None:
-    _, rep = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "tall_unstable.sculta"), "--printer", "bambu_a1_mini"], allow_nonzero=True)
+    _, rep = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "tall_unstable.vzs"), "--printer", "bambu_a1_mini"], allow_nonzero=True)
     h.assert_check_flags(rep, ("tip", "stabil", "adhes", "aspect", "com", "center", "bed", "contact"), "tall_unstable")
 
 
 @h.test_case(id="T2-16-4", tier=2, feature_id="#16", title="Multi-part collision and tight SLS clearance (<0.5 mm) flagged", requires=("viczx_sculpt_print",))
 def t2_16_4() -> None:
-    _, col = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "multi_part_collision.sculta"), "--printer", "bambu_x1c"], allow_nonzero=True)
+    _, col = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "multi_part_collision.vzs"), "--printer", "bambu_x1c"], allow_nonzero=True)
     h.assert_check_flags(col, ("clear", "collid", "intersect", "overlap", "gap"), "multi_part_collision")
-    _, sls_gap = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "multi_part_clear.sculta"), "--printer", "formlabs_fuse_1p", "--material", "SLS_PA12"], allow_nonzero=True)
+    _, sls_gap = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "multi_part_clear.vzs"), "--printer", "formlabs_fuse_1p", "--material", "SLS_PA12"], allow_nonzero=True)
     h.assert_check_flags(sls_gap, ("clear", "gap", "powder", "fuse", "spacing"), "0.30mm gap on SLS")
 
 
-@h.test_case(id="T2-16-5", tier=2, feature_id="#16", title="Multi-material .sculta reports >0 AMS swaps/waste", requires=("viczx_sculpt_print",))
+@h.test_case(id="T2-16-5", tier=2, feature_id="#16", title="Multi-material .vzs reports >0 AMS swaps/waste", requires=("viczx_sculpt_print",))
 def t2_16_5() -> None:
-    _, rep = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "multi_color_ams.sculta"), "--printer", "bambu_x1c", "--material", "PLA"])
+    _, rep = h.run_viczx_sculpt_print_json(["check", str(h.FIXTURES_DIR / "multi_color_ams.vzs"), "--printer", "bambu_x1c", "--material", "PLA"])
     swaps = h.extract_numeric_field(rep, ("ams_swaps", "swaps", "tool_changes", "color_changes", "filament_changes", "purge_grams"))
     assert swaps is not None and swaps > 0, f"Expected >0 AMS swaps/waste metric, got {rep}"
 
@@ -1163,7 +1163,7 @@ def t2_16_5() -> None:
 
 @h.test_case(id="T2-17-1", tier=2, feature_id="#17", title="Unwritable --heatmap /nonexistent/dir/out.png exits non-zero", requires=("viczx_sculpt_print",))
 def t2_17_1() -> None:
-    proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "box_meters.sculta"), "--heatmap", "/nonexistent_e2e_dir_12345/sub/out.png"])
+    proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "box_meters.vzs"), "--heatmap", "/nonexistent_e2e_dir_12345/sub/out.png"])
     assert proc.returncode != 0
 
 
@@ -1190,7 +1190,7 @@ def t2_17_2() -> None:
 def t2_17_3() -> None:
     with h.temp_dir() as td:
         out = pathlib.Path(td) / "ams_hm.png"
-        proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "multi_color_ams.sculta"), "--heatmap", str(out)])
+        proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "multi_color_ams.vzs"), "--heatmap", str(out)])
         assert proc.returncode == 0
         assert h.inspect_png(out)["width"] >= 128
 
@@ -1200,8 +1200,8 @@ def t2_17_4() -> None:
     with h.temp_dir() as td:
         p1 = pathlib.Path(td) / "hm1.png"
         p2 = pathlib.Path(td) / "hm2.png"
-        r1 = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "overhang_cone.sculta"), "--heatmap", str(p1)])
-        r2 = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "overhang_cone.sculta"), "--heatmap", str(p2)])
+        r1 = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "overhang_cone.vzs"), "--heatmap", str(p1)])
+        r2 = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "overhang_cone.vzs"), "--heatmap", str(p2)])
         assert r1.returncode in (0, 3) and r2.returncode in (0, 3)
         assert "panicked at" not in r1.stderr.lower() and "panicked at" not in r2.stderr.lower()
         assert p1.read_bytes() == p2.read_bytes()
@@ -1211,7 +1211,7 @@ def t2_17_4() -> None:
 def t2_17_5() -> None:
     with h.temp_dir() as td:
         out = pathlib.Path(td) / "sev.png"
-        proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "overhang_cone.sculta"), "--heatmap", str(out)])
+        proc = h.run_viczx_sculpt_print(["check", str(h.FIXTURES_DIR / "overhang_cone.vzs"), "--heatmap", str(out)])
         assert proc.returncode in (0, 3)
         assert "panicked at" not in proc.stderr.lower()
         info = h.inspect_png(out)
@@ -1226,7 +1226,7 @@ def t2_17_5() -> None:
 def t2_18_1() -> None:
     with h.temp_dir() as td:
         out = pathlib.Path(td) / "cube_orient.stl"
-        _, data = h.run_viczx_sculpt_print_json(["orient", str(h.FIXTURES_DIR / "box_meters.sculta"), "--out", str(out)])
+        _, data = h.run_viczx_sculpt_print_json(["orient", str(h.FIXTURES_DIR / "box_meters.vzs"), "--out", str(out)])
         assert data.get("rotated_from_input") is False, f"Expected cube not rotated, got {data}"
         assert data.get("report", {}).get("printable") is True, f"Expected cube printable, got {data}"
         info = h.inspect_stl(out)
@@ -1237,7 +1237,7 @@ def t2_18_1() -> None:
 def t2_18_2() -> None:
     with h.temp_dir() as td:
         out = pathlib.Path(td) / "cone_orient.stl"
-        h.run_viczx_sculpt_print_json(["orient", str(h.FIXTURES_DIR / "overhang_cone.sculta"), "--out", str(out)])
+        h.run_viczx_sculpt_print_json(["orient", str(h.FIXTURES_DIR / "overhang_cone.vzs"), "--out", str(out)])
         info = h.inspect_stl(out)
         assert abs(info["bbox_min"][2]) < 1e-2
         _, rep = h.run_viczx_sculpt_print_json(["check", str(out), "--unit", "mm", "--printer", "bambu_x1c"])
@@ -1246,13 +1246,13 @@ def t2_18_2() -> None:
 
 @h.test_case(id="T2-18-3", tier=2, feature_id="#18", title="Invalid --printer on orient exits non-zero", requires=("viczx_sculpt_print",))
 def t2_18_3() -> None:
-    proc = h.run_viczx_sculpt_print(["orient", str(h.FIXTURES_DIR / "upside_down_t.sculta"), "--printer", "nonexistent_printer_99"])
+    proc = h.run_viczx_sculpt_print(["orient", str(h.FIXTURES_DIR / "upside_down_t.vzs"), "--printer", "nonexistent_printer_99"])
     assert proc.returncode != 0
 
 
 @h.test_case(id="T2-18-4", tier=2, feature_id="#18", title="Missing input file on orient exits non-zero", requires=("viczx_sculpt_print",))
 def t2_18_4() -> None:
-    proc = h.run_viczx_sculpt_print(["orient", str(h.FIXTURES_DIR / "does_not_exist.sculta")])
+    proc = h.run_viczx_sculpt_print(["orient", str(h.FIXTURES_DIR / "does_not_exist.vzs")])
     assert proc.returncode != 0
 
 
@@ -1260,7 +1260,7 @@ def t2_18_4() -> None:
 def t2_18_5() -> None:
     with h.temp_dir() as td:
         out = pathlib.Path(td) / "t_orient.stl"
-        h.run_viczx_sculpt_print_json(["orient", str(h.FIXTURES_DIR / "upside_down_t.sculta"), "--out", str(out)])
+        h.run_viczx_sculpt_print_json(["orient", str(h.FIXTURES_DIR / "upside_down_t.vzs"), "--out", str(out)])
         _, rep = h.run_viczx_sculpt_print_json(["check", str(out), "--unit", "mm", "--printer", "bambu_x1c"])
         h.assert_check_clean(rep, "oriented upside_down_t")
 
@@ -1273,7 +1273,7 @@ def t2_18_5() -> None:
 def t2_19_1() -> None:
     with h.temp_dir() as td:
         out = pathlib.Path(td) / "multi.3mf"
-        h.run_viczx_sculpt_print_json(["export", str(h.FIXTURES_DIR / "multi_color_ams.sculta"), "--out", str(out)])
+        h.run_viczx_sculpt_print_json(["export", str(h.FIXTURES_DIR / "multi_color_ams.vzs"), "--out", str(out)])
         info = h.inspect_3mf(out)
         assert info["colorgroups"] >= 1 or info["basematerials"] >= 1
         colors = info["project_settings"].get("filament_colour", [])
@@ -1354,8 +1354,8 @@ def t2_19_2() -> None:
         td_p = pathlib.Path(td)
         no_ori = td_p / "no_orient.3mf"
         ori = td_p / "oriented.3mf"
-        _, no_json = h.run_viczx_sculpt_print_json(["export", str(h.FIXTURES_DIR / "upside_down_t.sculta"), "--out", str(no_ori)])
-        _, ori_json = h.run_viczx_sculpt_print_json(["export", str(h.FIXTURES_DIR / "upside_down_t.sculta"), "--orient", "--out", str(ori)])
+        _, no_json = h.run_viczx_sculpt_print_json(["export", str(h.FIXTURES_DIR / "upside_down_t.vzs"), "--out", str(no_ori)])
+        _, ori_json = h.run_viczx_sculpt_print_json(["export", str(h.FIXTURES_DIR / "upside_down_t.vzs"), "--orient", "--out", str(ori)])
         assert no_json.get("oriented") is False, f"Expected oriented=false without --orient: {no_json}"
         assert ori_json.get("oriented") is True, f"Expected oriented=true with --orient: {ori_json}"
 
@@ -1387,15 +1387,15 @@ def t2_19_2() -> None:
 @h.test_case(id="T2-19-3", tier=2, feature_id="#19", title="Unsupported --out foo.xyz exits non-zero", requires=("viczx_sculpt_print",))
 def t2_19_3() -> None:
     with h.temp_dir() as td:
-        proc = h.run_viczx_sculpt_print(["export", str(h.FIXTURES_DIR / "box_meters.sculta"), "--out", str(pathlib.Path(td) / "bad.xyz")])
+        proc = h.run_viczx_sculpt_print(["export", str(h.FIXTURES_DIR / "box_meters.vzs"), "--out", str(pathlib.Path(td) / "bad.xyz")])
         assert proc.returncode != 0
 
 
 @h.test_case(id="T2-19-4", tier=2, feature_id="#19", title="Missing or invalid syntax input on export exits non-zero", requires=("viczx_sculpt_print",))
 def t2_19_4() -> None:
     with h.temp_dir() as td:
-        p1 = h.run_viczx_sculpt_print(["export", str(h.FIXTURES_DIR / "missing_xyz.sculta"), "--out", str(pathlib.Path(td) / "a.3mf")])
-        p2 = h.run_viczx_sculpt_print(["export", str(h.FIXTURES_DIR / "invalid_syntax.sculta"), "--out", str(pathlib.Path(td) / "b.3mf")])
+        p1 = h.run_viczx_sculpt_print(["export", str(h.FIXTURES_DIR / "missing_xyz.vzs"), "--out", str(pathlib.Path(td) / "a.3mf")])
+        p2 = h.run_viczx_sculpt_print(["export", str(h.FIXTURES_DIR / "invalid_syntax.vzs"), "--out", str(pathlib.Path(td) / "b.3mf")])
         assert p1.returncode != 0 and p2.returncode != 0
 
 
@@ -1403,7 +1403,7 @@ def t2_19_4() -> None:
 def t2_19_5() -> None:
     with h.temp_dir() as td:
         out = pathlib.Path(td) / "hp.3mf"
-        h.run_viczx_sculpt_print_json(["export", str(h.FIXTURES_DIR / "high_poly.sculta"), "--out", str(out)])
+        h.run_viczx_sculpt_print_json(["export", str(h.FIXTURES_DIR / "high_poly.vzs"), "--out", str(out)])
         info = h.inspect_3mf(out)
         assert info["total_compressed"] < info["total_uncompressed"] * 0.6
 
@@ -1488,7 +1488,7 @@ def t2_20_4() -> None:
 
 @h.test_case(id="T2-20-5", tier=2, feature_id="#20", title="viczx-sculpt-print CLI stdin (-) works for check/orient/export with exact dims and rejects empty stdin", requires=("viczx_sculpt_print",))
 def t2_20_5() -> None:
-    script = (h.FIXTURES_DIR / "box_meters.sculta").read_text(encoding="utf-8")
+    script = (h.FIXTURES_DIR / "box_meters.vzs").read_text(encoding="utf-8")
     with h.temp_dir() as td:
         out_3mf = pathlib.Path(td) / "stdin.3mf"
         _, chk = h.run_viczx_sculpt_print_json(["check", "-", "--printer", "bambu_x1c"], stdin_text=script)

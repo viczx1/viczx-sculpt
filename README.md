@@ -23,9 +23,8 @@ Unity, Unreal, slicers and CAD tools. It needs no GPU and no Blender install.
 Every picture above is one short script in [`examples/`](examples). The fox was opened in Blender; the others
 come from the built-in preview renderer.
 
-viczx-sculpt is a fork of [Sculta](https://github.com/wrong-nebula/sculta) by wrong-nebula, a fast, strict
-engine for mechanical parts. viczx-sculpt keeps all of that and adds what Sculta users kept asking for:
-organic shapes, textures, rigging and game-asset tools. See [What's new](#whats-new-compared-with-sculta).
+It handles precise mechanical parts and organic models alike: smooth creatures, painted textures, rigs
+and game assets. See [What it adds](#what-it-adds).
 
 ## A model in seven lines
 
@@ -40,12 +39,12 @@ del("head")
 ```
 
 ```
-viczx-sculpt eval --scene --out fox.glb --render fox.png fox.sculta
+viczx-sculpt eval --scene --out fox.glb --render fox.png fox.vzs
 ```
 
 `limb` draws a tapered chain through points and radii, `blend` melts shapes into one smooth closed skin, and
 `paint` puts a texture on it that ends up in the `.glb`. The full fox, with legs and tail, is
-[`examples/creature.sculta`](examples/creature.sculta).
+[`examples/creature.vzs`](examples/creature.vzs).
 
 ## Same prompt, different result
 
@@ -141,21 +140,21 @@ Agents with a shell can skip MCP and run `viczx-sculpt spec` to read the languag
 
 The core language reference is under 300 words: run `viczx-sculpt spec`, or read [`SKILL.md`](SKILL.md).
 
-## What's new compared with Sculta
+## What it adds
 
-| Sculta users asked for | viczx-sculpt |
+| Feature | How |
 |---|---|
-| Smooth organic shapes instead of seams between parts ([#135](https://github.com/wrong-nebula/sculta/issues/135), [#337](https://github.com/wrong-nebula/sculta/issues/337)) | `limb`, `blend` |
-| Procedural textures ([#334](https://github.com/wrong-nebula/sculta/issues/334)) | `paint`, `layer`, texture expressions, photo projection, baked into `.glb` |
-| Rigging and animation ([#249](https://github.com/wrong-nebula/sculta/issues/249)) | `rig`, `pose`, `anim` |
-| Loops over lists, indexing ([#167](https://github.com/wrong-nebula/sculta/issues/167)) | `[f(a, b) for (a, b) in pairs]`, `xs[i]`, `len()` |
-| Single-sided sheets ([#167](https://github.com/wrong-nebula/sculta/issues/167)) | `plane()`, `sheet(..., t=0)` |
-| Textures kept on `.glb` import, image materials ([#471](https://github.com/wrong-nebula/sculta/issues/471)) | done |
-| Camera and lights in the `.glb` ([#472](https://github.com/wrong-nebula/sculta/issues/472)) | `camera()`, `light()` |
-| A way to mark intended overlaps ([#458](https://github.com/wrong-nebula/sculta/issues/458), [#396](https://github.com/wrong-nebula/sculta/issues/396)) | `allow("overlap", "rock_*", "ground")`; repeated copies no longer warn |
-| Raising the size limits for big meshes ([#196](https://github.com/wrong-nebula/sculta/issues/196)) | `--max-faces`, `--max-import-mb` |
-| Fonts, helical gears, hull and offset, DXF, turntables ([#386](https://github.com/wrong-nebula/sculta/issues/386), [#466](https://github.com/wrong-nebula/sculta/issues/466), [#354](https://github.com/wrong-nebula/sculta/issues/354), [#338](https://github.com/wrong-nebula/sculta/issues/338), [#140](https://github.com/wrong-nebula/sculta/issues/140)) | `text3d(font=)`, `gear(helix=)`, `hull()`, `offset2d()`, `.dxf`, `--turntable` |
-| A boolean cut that left a hole ([#161](https://github.com/wrong-nebula/sculta/issues/161)) | fixed |
+| Smooth organic shapes instead of seams between parts | `limb`, `blend` |
+| Procedural textures | `paint`, `layer`, texture expressions, photo projection, baked into `.glb` |
+| Rigging and animation | `rig`, `pose`, `anim` |
+| Loops over lists, indexing | `[f(a, b) for (a, b) in pairs]`, `xs[i]`, `len()` |
+| Single-sided sheets | `plane()`, `sheet(..., t=0)` |
+| Textures kept on `.glb` import, image materials | done |
+| Camera and lights in the `.glb` | `camera()`, `light()` |
+| A way to mark intended overlaps | `allow("overlap", "rock_*", "ground")`; repeated copies no longer warn |
+| Raising the size limits for big meshes | `--max-faces`, `--max-import-mb` |
+| Fonts, helical gears, hull and offset, DXF, turntables | `text3d(font=)`, `gear(helix=)`, `hull()`, `offset2d()`, `.dxf`, `--turntable` |
+| Boolean cuts that used to leave holes | retried automatically |
 
 The full change list is in [NOTICE.md](NOTICE.md).
 
@@ -171,7 +170,7 @@ The full change list is in [NOTICE.md](NOTICE.md).
 - [`SKILL.md`](SKILL.md): how to model with it, with tested recipes. Start here.
 - `viczx-sculpt spec`, plus `--topic deform|curves|uv|remesh|scene`: the language reference.
 - [`AGENTS.md`](AGENTS.md): agent setup in more depth.
-- [`docs/`](docs): reference guides inherited from Sculta. [`docs/sculta-upstream-readme.md`](docs/sculta-upstream-readme.md) is Sculta's own README, including its benchmarks, which were measured on Sculta and not repeated here.
+- [`docs/`](docs): reference guides and tutorials.
 
 ## Contributing
 
@@ -181,5 +180,6 @@ Security problems: see [SECURITY.md](SECURITY.md).
 
 ## License and credits
 
-GPL-3.0-or-later, the same as Sculta, which viczx-sculpt is built on. All original copyright remains with
-Sculta's authors; see [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE).
+GPL-3.0-or-later. viczx-sculpt started as a fork of [Sculta](https://github.com/wrong-nebula/sculta) by
+wrong-nebula, and the original copyright in that code remains with its authors; see [NOTICE.md](NOTICE.md)
+and [LICENSE](LICENSE).

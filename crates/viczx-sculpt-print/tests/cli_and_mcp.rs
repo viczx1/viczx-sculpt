@@ -106,7 +106,7 @@ fn test_cli_help_version_and_usage_errors() {
     let bad_cmd = run_cli(&["bogus_cmd"], None);
     assert_eq!(bad_cmd.status.code(), Some(2));
 
-    let bad_flag = run_cli(&["check", "--unknown-flag", "foo.sculta"], None);
+    let bad_flag = run_cli(&["check", "--unknown-flag", "foo.vzs"], None);
     assert_eq!(bad_flag.status.code(), Some(2));
 }
 
@@ -133,7 +133,7 @@ fn test_cli_profiles_subcommand() {
 #[test]
 fn test_cli_check_formats_units_heatmap_and_exit_codes() {
     let dir = TempDirGuard::new("cli_check");
-    let viczx_sculpt_path = dir.join("box.sculta");
+    let viczx_sculpt_path = dir.join("box.vzs");
     std::fs::write(&viczx_sculpt_path, "p = box(0.04, 0.03, 0.02, z0=0)").unwrap();
 
     // Clean pass (exit 0)
@@ -192,7 +192,7 @@ fn test_cli_check_formats_units_heatmap_and_exit_codes() {
     }
 
     // DFM failure -> exit 3 AND writes --heatmap + prints JSON
-    let fail_viczx_sculpt = dir.join("fail_t.sculta");
+    let fail_viczx_sculpt = dir.join("fail_t.vzs");
     std::fs::write(
         &fail_viczx_sculpt,
         "p = box(0.012, 0.030, 0.030, z0=0) | add(box(0.060, 0.060, 0.008, z0=0.028))",
@@ -254,7 +254,7 @@ fn test_cli_check_formats_units_heatmap_and_exit_codes() {
 #[test]
 fn test_cli_orient_and_export_all_formats() {
     let dir = TempDirGuard::new("cli_orient_export");
-    let t_viczx_sculpt = dir.join("upside_down_t.sculta");
+    let t_viczx_sculpt = dir.join("upside_down_t.vzs");
     std::fs::write(
         &t_viczx_sculpt,
         "p = box(0.012, 0.030, 0.030, z0=0) | add(box(0.060, 0.060, 0.008, z0=0.028))",
@@ -288,8 +288,8 @@ fn test_cli_orient_and_export_all_formats() {
     );
     assert_eq!(recheck.status.code(), Some(0));
 
-    // Export multi-part .sculta with --orient, --modifier, --no-thumbnail, and .step
-    let multi_viczx_sculpt = dir.join("multi.sculta");
+    // Export multi-part .vzs with --orient, --modifier, --no-thumbnail, and .step
+    let multi_viczx_sculpt = dir.join("multi.vzs");
     std::fs::write(
         &multi_viczx_sculpt,
         "base = box(0.060, 0.040, 0.015, at=(-0.04, 0, 0), z0=0) | mat(\"a\", color=(0.2,0.3,0.8))\n\
@@ -370,13 +370,13 @@ fn test_cli_orient_and_export_all_formats() {
 #[test]
 fn test_mcp_stdio_all_4_tools_and_protocol_boundaries() {
     let dir = TempDirGuard::new("mcp_stdio");
-    let t_viczx_sculpt = dir.join("t.sculta");
+    let t_viczx_sculpt = dir.join("t.vzs");
     std::fs::write(
         &t_viczx_sculpt,
         "p = box(0.012, 0.030, 0.030, z0=0) | add(box(0.060, 0.060, 0.008, z0=0.028))",
     )
     .unwrap();
-    let multi_viczx_sculpt = dir.join("multi.sculta");
+    let multi_viczx_sculpt = dir.join("multi.vzs");
     std::fs::write(
         &multi_viczx_sculpt,
         "base = box(0.04, 0.04, 0.01, at=(-0.03, 0, 0), z0=0) | mat(\"a\", color=(0.2,0.4,0.9))\n\
@@ -892,7 +892,7 @@ endsolid\n";
     );
 
     // 4. Physical bounds on --layer-height and --nozzle
-    let t_viczx_sculpt = dir.join("t.sculta");
+    let t_viczx_sculpt = dir.join("t.vzs");
     std::fs::write(
         &t_viczx_sculpt,
         "box(0.010,0.010,0.020,z0=0) | add(box(0.060,0.010,0.005,z0=0.020))",
@@ -925,13 +925,13 @@ endsolid\n";
 #[test]
 fn test_cli_bounds_endpoints_and_stdin_comment_name_sniffing() {
     let dir = TempDirGuard::new("cli_r3_regressions");
-    let t_viczx_sculpt = dir.join("t.sculta");
+    let t_viczx_sculpt = dir.join("t.vzs");
     std::fs::write(
         &t_viczx_sculpt,
         "p = box(0.012, 0.030, 0.030, z0=0) | add(box(0.060, 0.060, 0.008, z0=0.028))",
     )
     .unwrap();
-    let box_viczx_sculpt = dir.join("box.sculta");
+    let box_viczx_sculpt = dir.join("box.vzs");
     std::fs::write(&box_viczx_sculpt, "b = box(0.02, 0.02, 0.02, z0=0)").unwrap();
 
     // 1. --layer-height exact endpoints (0.005 and 1.2) across check, orient, and export --orient (no panic!)
@@ -1103,7 +1103,7 @@ fn test_cli_bounds_endpoints_and_stdin_comment_name_sniffing() {
 #[test]
 fn test_cli_orient_overhang_cone_stl_recheck_passes() {
     let dir = TempDirGuard::new("cli_orient_cone_stl");
-    let cone_viczx_sculpt = dir.join("overhang_cone.sculta");
+    let cone_viczx_sculpt = dir.join("overhang_cone.vzs");
     std::fs::write(&cone_viczx_sculpt, "part = cone(0.010, 0.040, 0.020, z0=0)\n").unwrap();
 
     let cone_stl = dir.join("cone_orient.stl");

@@ -201,12 +201,12 @@ def check_required_files() -> list[str]:
         CORPUS_DIR / "manufacturers.jsonl",
         CORPUS_DIR / "papers.jsonl",
         NURB_REPORT_PATH,
-        FIXTURES_DIR / "box_meters.sculta",
-        FIXTURES_DIR / "upside_down_t.sculta",
-        FIXTURES_DIR / "functional_bracket.sculta",
-        FIXTURES_DIR / "multi_color_ams.sculta",
-        FIXTURES_DIR / "multi_color_enclosure.sculta",
-        FIXTURES_DIR / "high_poly.sculta",
+        FIXTURES_DIR / "box_meters.vzs",
+        FIXTURES_DIR / "upside_down_t.vzs",
+        FIXTURES_DIR / "functional_bracket.vzs",
+        FIXTURES_DIR / "multi_color_ams.vzs",
+        FIXTURES_DIR / "multi_color_enclosure.vzs",
+        FIXTURES_DIR / "high_poly.vzs",
     ]
     missing = [str(p.relative_to(REPO_ROOT)) for p in required if not p.exists()]
     return missing
@@ -348,7 +348,7 @@ def probe_mcp_server(
 
 
 def probe_mcp_tool_session(enc: tiktoken.Encoding, tmpdir: Path) -> dict[str, Any]:
-    fixture = str(FIXTURES_DIR / "upside_down_t.sculta")
+    fixture = str(FIXTURES_DIR / "upside_down_t.vzs")
     out_3mf = str(tmpdir / "mcp_upside_down_t.3mf")
     out_hm = str(tmpdir / "mcp_upside_down_t_hm.png")
 
@@ -575,12 +575,12 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     high_poly_orient_runs = max(1, min(runs, 5))
     benchmarks: list[dict[str, Any]] = []
 
-    # 1. box_meters.sculta check --heatmap
+    # 1. box_meters.vzs check --heatmap
     box_hm = tmpdir / "box_meters_hm.png"
     timing, parsed = run_timed_cli(
         [
             "check",
-            str(FIXTURES_DIR / "box_meters.sculta"),
+            str(FIXTURES_DIR / "box_meters.vzs"),
             "--printer",
             "bambu_x1c",
             "--heatmap",
@@ -597,7 +597,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "box_meters_check_heatmap",
-            "fixture": "tests/e2e/fixtures/box_meters.sculta",
+            "fixture": "tests/e2e/fixtures/box_meters.vzs",
             "operation": "check --heatmap",
             "printer": "bambu_x1c",
             "expected_rc": 0,
@@ -612,12 +612,12 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
         }
     )
 
-    # 2. upside_down_t.sculta check (with & without heatmap), orient, export --orient (.3mf, .step)
+    # 2. upside_down_t.vzs check (with & without heatmap), orient, export --orient (.3mf, .step)
     t_hm = tmpdir / "upside_down_t_hm.png"
     timing, parsed = run_timed_cli(
         [
             "check",
-            str(FIXTURES_DIR / "upside_down_t.sculta"),
+            str(FIXTURES_DIR / "upside_down_t.vzs"),
             "--printer",
             "bambu_x1c",
             "--heatmap",
@@ -633,7 +633,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "upside_down_t_check_heatmap",
-            "fixture": "tests/e2e/fixtures/upside_down_t.sculta",
+            "fixture": "tests/e2e/fixtures/upside_down_t.vzs",
             "operation": "check --heatmap",
             "printer": "bambu_x1c",
             "expected_rc": 3,
@@ -652,7 +652,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     timing, parsed = run_timed_cli(
         [
             "orient",
-            str(FIXTURES_DIR / "upside_down_t.sculta"),
+            str(FIXTURES_DIR / "upside_down_t.vzs"),
             "--printer",
             "bambu_x1c",
             "--out",
@@ -667,7 +667,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "upside_down_t_orient",
-            "fixture": "tests/e2e/fixtures/upside_down_t.sculta",
+            "fixture": "tests/e2e/fixtures/upside_down_t.vzs",
             "operation": "orient",
             "printer": "bambu_x1c",
             "expected_rc": 0,
@@ -685,7 +685,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     timing, parsed = run_timed_cli(
         [
             "export",
-            str(FIXTURES_DIR / "upside_down_t.sculta"),
+            str(FIXTURES_DIR / "upside_down_t.vzs"),
             "--printer",
             "bambu_x1c",
             "--orient",
@@ -701,7 +701,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "upside_down_t_export_orient_3mf",
-            "fixture": "tests/e2e/fixtures/upside_down_t.sculta",
+            "fixture": "tests/e2e/fixtures/upside_down_t.vzs",
             "operation": "export --orient .3mf",
             "printer": "bambu_x1c",
             "expected_rc": 0,
@@ -718,7 +718,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     timing, parsed = run_timed_cli(
         [
             "export",
-            str(FIXTURES_DIR / "upside_down_t.sculta"),
+            str(FIXTURES_DIR / "upside_down_t.vzs"),
             "--printer",
             "bambu_x1c",
             "--orient",
@@ -734,7 +734,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "upside_down_t_export_orient_step",
-            "fixture": "tests/e2e/fixtures/upside_down_t.sculta",
+            "fixture": "tests/e2e/fixtures/upside_down_t.vzs",
             "operation": "export --orient .step",
             "printer": "bambu_x1c",
             "expected_rc": 0,
@@ -746,12 +746,12 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
         }
     )
 
-    # 3. functional_bracket.sculta check --heatmap
+    # 3. functional_bracket.vzs check --heatmap
     fb_hm = tmpdir / "functional_bracket_hm.png"
     timing, parsed = run_timed_cli(
         [
             "check",
-            str(FIXTURES_DIR / "functional_bracket.sculta"),
+            str(FIXTURES_DIR / "functional_bracket.vzs"),
             "--printer",
             "bambu_x1c",
             "--heatmap",
@@ -767,7 +767,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "functional_bracket_check_heatmap",
-            "fixture": "tests/e2e/fixtures/functional_bracket.sculta",
+            "fixture": "tests/e2e/fixtures/functional_bracket.vzs",
             "operation": "check --heatmap",
             "printer": "bambu_x1c",
             "expected_rc": 3,
@@ -782,12 +782,12 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
         }
     )
 
-    # 4. multi_color_ams.sculta check --heatmap
+    # 4. multi_color_ams.vzs check --heatmap
     mc_hm = tmpdir / "multi_color_ams_hm.png"
     timing, parsed = run_timed_cli(
         [
             "check",
-            str(FIXTURES_DIR / "multi_color_ams.sculta"),
+            str(FIXTURES_DIR / "multi_color_ams.vzs"),
             "--printer",
             "bambu_x1c",
             "--heatmap",
@@ -803,7 +803,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "multi_color_ams_check_heatmap",
-            "fixture": "tests/e2e/fixtures/multi_color_ams.sculta",
+            "fixture": "tests/e2e/fixtures/multi_color_ams.vzs",
             "operation": "check --heatmap",
             "printer": "bambu_x1c",
             "expected_rc": 0,
@@ -820,12 +820,12 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
         }
     )
 
-    # 5. multi_color_enclosure.sculta check, orient, export --orient .3mf & .step
+    # 5. multi_color_enclosure.vzs check, orient, export --orient .3mf & .step
     enc_hm = tmpdir / "multi_color_enclosure_hm.png"
     timing, parsed = run_timed_cli(
         [
             "check",
-            str(FIXTURES_DIR / "multi_color_enclosure.sculta"),
+            str(FIXTURES_DIR / "multi_color_enclosure.vzs"),
             "--printer",
             "bambu_p1s",
             "--heatmap",
@@ -839,7 +839,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "multi_color_enclosure_check_heatmap",
-            "fixture": "tests/e2e/fixtures/multi_color_enclosure.sculta",
+            "fixture": "tests/e2e/fixtures/multi_color_enclosure.vzs",
             "operation": "check --heatmap",
             "printer": "bambu_p1s",
             "expected_rc": 0,
@@ -859,7 +859,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     timing, parsed = run_timed_cli(
         [
             "orient",
-            str(FIXTURES_DIR / "multi_color_enclosure.sculta"),
+            str(FIXTURES_DIR / "multi_color_enclosure.vzs"),
             "--printer",
             "bambu_p1s",
             "--json",
@@ -871,7 +871,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "multi_color_enclosure_orient",
-            "fixture": "tests/e2e/fixtures/multi_color_enclosure.sculta",
+            "fixture": "tests/e2e/fixtures/multi_color_enclosure.vzs",
             "operation": "orient",
             "printer": "bambu_p1s",
             "expected_rc": 0,
@@ -888,7 +888,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     timing, parsed = run_timed_cli(
         [
             "export",
-            str(FIXTURES_DIR / "multi_color_enclosure.sculta"),
+            str(FIXTURES_DIR / "multi_color_enclosure.vzs"),
             "--printer",
             "bambu_p1s",
             "--orient",
@@ -904,7 +904,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "multi_color_enclosure_export_orient_3mf",
-            "fixture": "tests/e2e/fixtures/multi_color_enclosure.sculta",
+            "fixture": "tests/e2e/fixtures/multi_color_enclosure.vzs",
             "operation": "export --orient .3mf",
             "printer": "bambu_p1s",
             "expected_rc": 0,
@@ -921,7 +921,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     timing, parsed = run_timed_cli(
         [
             "export",
-            str(FIXTURES_DIR / "multi_color_enclosure.sculta"),
+            str(FIXTURES_DIR / "multi_color_enclosure.vzs"),
             "--printer",
             "bambu_p1s",
             "--orient",
@@ -936,7 +936,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "multi_color_enclosure_export_orient_step",
-            "fixture": "tests/e2e/fixtures/multi_color_enclosure.sculta",
+            "fixture": "tests/e2e/fixtures/multi_color_enclosure.vzs",
             "operation": "export --orient .step",
             "printer": "bambu_p1s",
             "expected_rc": 0,
@@ -948,12 +948,12 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
         }
     )
 
-    # 6. high_poly.sculta check, orient, export .3mf & .step
+    # 6. high_poly.vzs check, orient, export .3mf & .step
     hp_hm = tmpdir / "high_poly_hm.png"
     timing, parsed = run_timed_cli(
         [
             "check",
-            str(FIXTURES_DIR / "high_poly.sculta"),
+            str(FIXTURES_DIR / "high_poly.vzs"),
             "--printer",
             "bambu_x1c",
             "--heatmap",
@@ -967,7 +967,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "high_poly_check_heatmap",
-            "fixture": "tests/e2e/fixtures/high_poly.sculta",
+            "fixture": "tests/e2e/fixtures/high_poly.vzs",
             "operation": "check --heatmap",
             "printer": "bambu_x1c",
             "expected_rc": 3,
@@ -986,7 +986,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     timing, parsed = run_timed_cli(
         [
             "orient",
-            str(FIXTURES_DIR / "high_poly.sculta"),
+            str(FIXTURES_DIR / "high_poly.vzs"),
             "--printer",
             "bambu_x1c",
             "--json",
@@ -997,7 +997,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "high_poly_orient",
-            "fixture": "tests/e2e/fixtures/high_poly.sculta",
+            "fixture": "tests/e2e/fixtures/high_poly.vzs",
             "operation": "orient",
             "printer": "bambu_x1c",
             "expected_rc": 0,
@@ -1013,7 +1013,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     timing, parsed = run_timed_cli(
         [
             "export",
-            str(FIXTURES_DIR / "high_poly.sculta"),
+            str(FIXTURES_DIR / "high_poly.vzs"),
             "--printer",
             "bambu_x1c",
             "--out",
@@ -1028,7 +1028,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "high_poly_export_3mf",
-            "fixture": "tests/e2e/fixtures/high_poly.sculta",
+            "fixture": "tests/e2e/fixtures/high_poly.vzs",
             "operation": "export .3mf",
             "printer": "bambu_x1c",
             "expected_rc": 0,
@@ -1045,7 +1045,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     timing, parsed = run_timed_cli(
         [
             "export",
-            str(FIXTURES_DIR / "high_poly.sculta"),
+            str(FIXTURES_DIR / "high_poly.vzs"),
             "--printer",
             "bambu_x1c",
             "--out",
@@ -1059,7 +1059,7 @@ def benchmark_cli(runs: int, tmpdir: Path) -> dict[str, Any]:
     benchmarks.append(
         {
             "id": "high_poly_export_step",
-            "fixture": "tests/e2e/fixtures/high_poly.sculta",
+            "fixture": "tests/e2e/fixtures/high_poly.vzs",
             "operation": "export .step",
             "printer": "bambu_x1c",
             "expected_rc": 0,

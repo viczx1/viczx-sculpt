@@ -5000,7 +5000,7 @@ mod tests {
         );
         assert_eq!(rep_45.stats.thin_wall_face_count, 0);
 
-        // (c) functional_bracket.sculta (PolyMesh & STL round-trip) -> Fail (< 0.05 mm sliver)
+        // (c) functional_bracket.vzs (PolyMesh & STL round-trip) -> Fail (< 0.05 mm sliver)
         let bracket_script = "\
 bracket = box(0.060, 0.040, 0.006, z0=0)
   | add(box(0.060, 0.006, 0.030, at=(0, -0.017, 0), z0=0.004))

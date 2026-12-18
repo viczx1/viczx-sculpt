@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CSG wall-time benchmark: multi-hole plates, sequential cuts, milling-style edits.
 
-Runs every `bench/csg/*.sculta` workload through `viczx-sculpt eval --strict` several times and
+Runs every `bench/csg/*.vzs` workload through `viczx-sculpt eval --strict` several times and
 reports the median in-process eval time (the `OK [x ms]` the CLI prints, so process start-up
 is excluded), plus the invariants of the last part (WT/NM/B/genus/volume).
 
@@ -76,7 +76,7 @@ def main() -> int:
     ap.add_argument("--json", help="write raw results to this file")
     args = ap.parse_args()
 
-    scripts = sorted(WORKLOADS.glob("*.sculta"))
+    scripts = sorted(WORKLOADS.glob("*.vzs"))
     if args.only:
         scripts = [s for s in scripts if args.only in s.stem]
     results = {}

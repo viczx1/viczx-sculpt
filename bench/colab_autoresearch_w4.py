@@ -433,7 +433,7 @@ def propose_llm_patch(
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/wrong-nebula/sculta",
+            "HTTP-Referer": "https://github.com/viczx1/viczx-sculpt",
             "X-Title": "viczx-sculpt-w4-autoresearch",
         },
         method="POST",
@@ -1195,7 +1195,7 @@ def save_counterexample(ce_dir: Path, case: AdversarialCase, result: Dict[str, A
     ce_dir.mkdir(parents=True, exist_ok=True)
     sig = sha256_bytes(case.script.encode())[:10]
     stem = f"{case.category}_{case.case_id}_{sig}"
-    viczx_sculpt_path = ce_dir / f"{stem}.sculta"
+    viczx_sculpt_path = ce_dir / f"{stem}.vzs"
     meta_path = ce_dir / f"{stem}.json"
     if not viczx_sculpt_path.exists():
         viczx_sculpt_path.write_text(case.script.rstrip() + "\n")
@@ -1217,7 +1217,7 @@ def load_counterexample_bank(ce_dir: Path) -> List[AdversarialCase]:
     if not ce_dir.exists():
         return []
     bank: List[AdversarialCase] = []
-    for fp in sorted(ce_dir.glob("*.sculta")):
+    for fp in sorted(ce_dir.glob("*.vzs")):
         mp = fp.with_suffix(".json")
         meta = json.loads(mp.read_text()) if mp.exists() else {}
         bank.append(
@@ -1457,7 +1457,7 @@ def eval_track3_online_1shot(api_key: str, model: str, max_tasks: int = 5) -> Tu
                 headers={
                     "Authorization": f"Bearer {api_key}",
                     "Content-Type": "application/json",
-                    "HTTP-Referer": "https://github.com/wrong-nebula/sculta",
+                    "HTTP-Referer": "https://github.com/viczx1/viczx-sculpt",
                     "X-Title": "viczx-sculpt-w4-track3",
                 },
                 method="POST",
@@ -1643,7 +1643,7 @@ class CheckpointManager:
             "track1": self.state["track1"],
             "track2": {k: v for k, v in self.state["track2"].items() if k != "known_ce_sigs"},
             "track3": self.state["track3"],
-            "counterexample_count": len(list(self.ce_dir.glob("*.sculta"))) if self.ce_dir.exists() else 0,
+            "counterexample_count": len(list(self.ce_dir.glob("*.vzs"))) if self.ce_dir.exists() else 0,
             "final_gate": self.state.get("final_gate", {}),
             "total_logged_rounds": len(self.log_rows),
         }

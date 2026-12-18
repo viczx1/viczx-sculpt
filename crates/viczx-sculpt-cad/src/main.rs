@@ -65,7 +65,7 @@ fn print_help() {
            viczx-sculpt-cad cnc-check <file.(viczx-sculpt|step|glb|obj|stl)> [--machine 3axis|5axis|lathe] [--material alu6061|steel304|brass360|delrin] [--min-endmill-r <mm>] [--scale <f64>] [--json]\n\
            viczx-sculpt-cad fit <nominal_mm> <hole_band> <shaft_band> [--json]\n\
            viczx-sculpt-cad hardware [<M2..M12>] [--json]\n\
-           viczx-sculpt-cad params <script.sculta> [--set <name>=<val>]... [--no-bounds] [--out <path>] [--view <v>] [--size <px>] [--json]\n\
+           viczx-sculpt-cad params <script.vzs> [--set <name>=<val>]... [--no-bounds] [--out <path>] [--view <v>] [--size <px>] [--json]\n\
            viczx-sculpt-cad probe <file.(viczx-sculpt|step|glb|obj|stl)> --point <x,y,z> [--part <name>] [--json]\n\
            viczx-sculpt-cad --mcp [--root DIR]...   (or VICZX_SCULPT_MCP_ROOT=DIR[:DIR]) limit MCP file access to DIR\n\
            viczx-sculpt-cad --version\n\
@@ -549,7 +549,7 @@ fn cmd_params(args: &[String]) -> std::result::Result<ExitCode, CliErr> {
         i += 1;
     }
 
-    let path = input.ok_or_else(|| CliErr::usage("missing <script.sculta>"))?;
+    let path = input.ok_or_else(|| CliErr::usage("missing <script.vzs>"))?;
     let script =
         std::fs::read_to_string(&path).map_err(|e| CliErr::runtime(format!("read '{path}': {e}")))?;
     let baseline = extract_params(&script);

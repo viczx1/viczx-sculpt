@@ -309,7 +309,7 @@ section(flange, 0.0)
   assert.equal(invalidUnit.stdout, "", "usage errors are diagnostics on stderr even with --json");
 
   // Input I/O failures are operational errors, just like export I/O failures.
-  const missingScript = join(tmp, "missing.sculta");
+  const missingScript = join(tmp, "missing.vzs");
   for (const command of ["eval", "lint"]) {
     const missingJson = spawnSync(process.execPath, [cli, command, "--json", missingScript], {
       encoding: "utf-8",
@@ -318,14 +318,14 @@ section(flange, 0.0)
     assert.equal(missingJson.stderr, "");
     const failure = JSON.parse(missingJson.stdout);
     assert.equal(failure.ok, false);
-    assert.match(failure.error, /ENOENT.*missing\.sculta/u);
+    assert.match(failure.error, /ENOENT.*missing\.vzs/u);
   }
   const missingText = spawnSync(process.execPath, [cli, "eval", missingScript], {
     encoding: "utf-8",
   });
   assert.equal(missingText.status, 1);
   assert.equal(missingText.stdout, "");
-  assert.match(missingText.stderr, /^ERR: ENOENT.*missing\.sculta/mu);
+  assert.match(missingText.stderr, /^ERR: ENOENT.*missing\.vzs/mu);
 
   // Issue #306: docs/agent-setup.md smoke test (including features(flange)) works on WASM CLI
   const setupSmoke = spawnSync(process.execPath, [cli, "eval", "--strict", "-"], {

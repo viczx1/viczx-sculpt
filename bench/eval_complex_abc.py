@@ -251,7 +251,7 @@ def call_openrouter(
         headers={
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "HTTP-Referer": "https://github.com/wrong-nebula/sculta",
+            "HTTP-Referer": "https://github.com/viczx1/viczx-sculpt",
             "X-Title": "viczx-sculpt-complex-abc-bench",
         },
         method="POST",

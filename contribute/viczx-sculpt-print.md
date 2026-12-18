@@ -115,7 +115,7 @@ flowchart LR
 
 ### Five Clean Integration Surfaces
 
-1. **Standalone Binary (`viczx-sculpt-print`):** `viczx-sculpt-print check|orient|export|profiles ...` (accepts `.sculta`, `.glb`, `.stl`, `.obj`, or stdin).
+1. **Standalone Binary (`viczx-sculpt-print`):** `viczx-sculpt-print check|orient|export|profiles ...` (accepts `.vzs`, `.glb`, `.stl`, `.obj`, or stdin).
 2. **Git-Style CLI Dispatch (`viczx-sculpt print ...`):** ~25 LOC in `viczx-sculpt-cli` / `bin/viczx-sculpt.mjs` forwards `viczx-sculpt <subcmd>` to `viczx-sculpt-<subcmd>` on `$PATH` (`< 1 KB` core impact, `0` new deps).
 3. **Opt-In MCP Server (`viczx-sculpt-print --mcp`):** Registered separately *only* for 3D printing workflows — 4 composable tools (`print_check`, `print_prep`, `print_export`, `print_profiles`) at **`~380 o200k` tokens** (`0` tokens on core `viczx-sculpt-mcp`), plus zero-tool-token MCP prompts & resources (starter build-spec schema, print-gate workflow prompt). Accepts the same opt-in `--root DIR` / `VICZX_SCULPT_MCP_ROOT` file-access limit as `viczx-sculpt-mcp`.
 4. **Optional npm WASM (`@viczx-sculpt/print`):** Client-side parametric `.3mf` + instant DFM heatmaps (~90–130 KB delta over core).

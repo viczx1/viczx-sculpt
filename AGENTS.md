@@ -56,7 +56,7 @@ section(flange, 0.0)
 EOF
 
 # 3. Standalone deterministic geometric lint + pairwise assembly contact graph
-viczx-sculpt lint --json script.sculta
+viczx-sculpt lint --json script.vzs
 ```
 
 Example compact diagnostic returned to the agent (~85 tokens):
@@ -91,7 +91,7 @@ For the same export over MCP, pass these arguments to `eval` in a fresh session.
 }
 ```
 
-Open `assembly.glb` in a glTF viewer. The scene tree should contain two independently selectable mesh nodes, `base` and `pin`. Exporting one merged mesh is a separate workflow ([#68](https://github.com/wrong-nebula/sculta/issues/68)).
+Open `assembly.glb` in a glTF viewer. The scene tree should contain two independently selectable mesh nodes, `base` and `pin`. Exporting one merged mesh is a separate workflow ([#68](https://github.com/viczx1/viczx-sculpt/issues/68)).
 
 ---
 

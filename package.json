@@ -76,11 +76,11 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/wrong-nebula/sculta.git"
+    "url": "git+https://github.com/viczx1/viczx-sculpt.git"
   },
-  "homepage": "https://github.com/wrong-nebula/sculta#readme",
+  "homepage": "https://github.com/viczx1/viczx-sculpt#readme",
   "bugs": {
-    "url": "https://github.com/wrong-nebula/sculta/issues"
+    "url": "https://github.com/viczx1/viczx-sculpt/issues"
   },
   "engines": {
     "node": ">=18.0.0"
