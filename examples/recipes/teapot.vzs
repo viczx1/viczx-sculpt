@@ -1,0 +1,6 @@
+# Teapot: round lathed body, curved spout, loop handle and a lid knob
+_body = revolve(smooth_profile([(0.0,0.0),(0.25,0.0),(0.3,0.2),(0.22,0.4),(0.0,0.42)], segs=8), segs=64) | mat("ceramic_glazed", color=(0.2, 0.35, 0.6))
+_spout = tube([(0.25,0,0.1),(0.42,0,0.3),(0.5,0,0.45)], r=0.035) | mat("ceramic_glazed", color=(0.2, 0.35, 0.6))
+_handle = arc_tube(center=(-0.32, 0, 0.25), rx=0.14, rz=0.2, start=-90, end=90, r=0.03) | mat("ceramic_glazed", color=(0.2, 0.35, 0.6))
+_knob = sphere(0.05, segs=24, rings=12) | move(0, 0, 0.47) | mat("ceramic_glazed", color=(0.2, 0.35, 0.6))
+teapot = _body | add(_spout) | add(_handle) | add(_knob)

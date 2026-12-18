@@ -1,0 +1,5 @@
+# Toadstool mushroom: domed red cap with white spots on a short stem
+_cap = sphere(0.3, segs=40, rings=20) | scale(1, 1, 0.6) | move(0, 0, 0.35) | mat("matte_plastic", color=(0.8, 0.1, 0.1))
+_stem = revolve(smooth_profile([(0.0,0.0),(0.1,0.0),(0.09,0.2),(0.14,0.35)], segs=6), segs=32) | mat("ceramic_glazed", color=(0.95, 0.92, 0.85))
+_spot = sphere(0.04, segs=16, rings=8) | move(0.12, 0.1, 0.4) | mat("matte_plastic", color=(1, 1, 1))
+mushroom = _cap | add(_stem) | add(_spot)

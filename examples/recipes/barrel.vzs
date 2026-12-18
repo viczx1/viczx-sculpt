@@ -1,0 +1,4 @@
+# Oak barrel: bulging lathe profile with three iron hoops
+_body = revolve(smooth_profile([(0.3,0.0),(0.36,0.5),(0.3,1.0)], segs=8), segs=48) | paint("wood", colors=[(0.45,0.28,0.14),(0.6,0.4,0.2)])
+_hoops = [torus(0.34, 0.02, segs=48, rings=12, at=(0, 0, z)) for z in [0.12, 0.5, 0.88]]
+barrel = _body | add(_hoops) | mat("iron", color=(0.35,0.35,0.38), metallic=0.8, roughness=0.5)

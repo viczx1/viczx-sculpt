@@ -1,0 +1,2 @@
+# Spur gear: 20 involute teeth with a bore and a steel finish
+gear_part = gear(20, module=0.1, h=0.15, bore=0.12) | mat("polished_steel", color=(0.75, 0.77, 0.82), metallic=1.0, roughness=0.3)

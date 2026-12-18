@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>viczx-sculpt playground</title>
+<style>
+  body { font: 15px/1.4 system-ui, sans-serif; margin: 0; padding: 16px; background: #f4f6fa; color: #1b2430; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  .bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+  select, button { font: inherit; padding: 5px 10px; }
+  button { cursor: pointer; }
+  main { display: grid; grid-template-columns: minmax(280px, 1fr) minmax(300px, 1fr); gap: 16px; }
+  textarea { width: 100%; height: 480px; box-sizing: border-box; font: 13px/1.4 ui-monospace, Consolas, monospace; padding: 10px; border: 1px solid #c5ccd8; border-radius: 6px; }
+  .panel { background: #fff; border: 1px solid #dde2ea; border-radius: 6px; padding: 10px; }
+  #preview { width: 100%; max-width: 512px; min-height: 200px; display: block; background: #eef1f6; border-radius: 4px; }
+  pre { white-space: pre-wrap; font: 12px/1.4 ui-monospace, Consolas, monospace; margin: 8px 0 0; max-height: 260px; overflow: auto; }
+  .err { color: #a01818; }
+  @media (max-width: 760px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<h1>viczx-sculpt playground</h1>
+<div class="bar">
+  <label>Example
+    <select id="examples">
+      <option value="">(choose)</option>
+    </select>
+  </label>
+  <label>View
+    <select id="view">
+      <option value="hero">hero</option>
+      <option value="iso">iso</option>
+      <option value="quad">quad</option>
+      <option value="front">front</option>
+    </select>
+  </label>
+  <button id="run" type="button">Run (Ctrl+Enter)</button>
+  <button id="glb" type="button" disabled>Download .glb</button>
+  <span id="status"></span>
+</div>
+<main>
+  <textarea id="code" spellcheck="false"></textarea>
+  <div>
+    <div class="panel">
+      <img id="preview" alt="Rendered preview appears here">
+    </div>
+    <div class="panel">
+      <pre id="diag"></pre>
+    </div>
+  </div>
+</main>
+<script type="module">
+import { loadViczxSculpt } from "./edge.mjs";
+
+const EXAMPLES = {
+  "Ceramic mug": `# Ceramic coffee mug: shelled cylinder with an arc handle
+_body = cyl(0.5, 1.0, segs=48, z0=0) | shell(0.08, open_top=true)
+_handle = arc_tube(center=(0.48, 0, 0.5), rx=0.26, rz=0.28, start=-85, end=85, r=0.065)
+mug = _body | add(_handle) | mat("ceramic_glazed", color=(0.9, 0.85, 0.75))`,
+  "Wooden chair": `# Wooden dining chair: seat, four legs and a backrest
+_seat = box(0.45, 0.45, 0.05, at=(0, 0, 0.45)) | mat("wood_varnished", color=(0.55, 0.35, 0.2))
+_legs = box(0.05, 0.05, 0.45, at=[(-0.19, -0.19, 0.225), (0.19, -0.19, 0.225), (-0.19, 0.19, 0.225), (0.19, 0.19, 0.225)])
+_back = box(0.45, 0.04, 0.45, at=(0, -0.21, 0.72)) | mat("wood_varnished", color=(0.55, 0.35, 0.2))
+chair = _seat | add(_legs) | add(_back)`,
+  "Teapot": `# Teapot: round lathed body, curved spout, loop handle and a lid knob
+body = revolve(smooth_profile([(0.0,0.0),(0.25,0.0),(0.3,0.2),(0.22,0.4),(0.0,0.42)], segs=8), segs=64) | mat("ceramic_glazed", color=(0.2, 0.35, 0.6))
+spout = tube([(0.25,0,0.1),(0.42,0,0.3),(0.5,0,0.45)], r=0.035) | mat("ceramic_glazed", color=(0.2, 0.35, 0.6))
+handle = arc_tube(center=(-0.32, 0, 0.25), rx=0.14, rz=0.2, start=-90, end=90, r=0.03) | mat("ceramic_glazed", color=(0.2, 0.35, 0.6))
+teapot = body | add(spout) | add(handle)`,
+  "Conifer tree": `# Conifer tree: brown trunk under three stacked green cones
+_trunk = cyl(0.07, 0.6, segs=16, z0=0) | paint("bark")
+_c1 = cone(0.5, 0.0, 0.7) | move(0, 0, 0.5) | mat("matte_plastic", color=(0.1, 0.45, 0.2))
+_c2 = cone(0.4, 0.0, 0.6) | move(0, 0, 0.9) | mat("matte_plastic", color=(0.1, 0.5, 0.22))
+tree = _trunk | add(_c1) | add(_c2)`,
+  "Snowman": `# Snowman: three stacked snow spheres with a carrot nose
+_bottom = sphere(0.45, segs=40, rings=20) | move(0, 0, 0.45) | mat("matte_plastic", color=(0.97, 0.97, 1.0))
+_middle = sphere(0.32, segs=40, rings=20) | move(0, 0, 1.1) | mat("matte_plastic", color=(0.97, 0.97, 1.0))
+_head = sphere(0.22, segs=40, rings=20) | move(0, 0, 1.6) | mat("matte_plastic", color=(0.97, 0.97, 1.0))
+_nose = cone(0.04, 0.0, 0.2) | rot(90, 0, 0) | move(0, -0.22, 1.6) | mat("matte_plastic", color=(1.0, 0.5, 0.1))
+snowman = _bottom | add(_middle) | add(_head) | add(_nose)`,
+  "Ringed planet": `# Ringed planet: marble-textured sphere with a tilted flat ring
+_globe = sphere(0.5, segs=64, rings=32) | paint("marble", colors=[(0.15,0.3,0.6),(0.3,0.55,0.8)])
+_ring = torus(0.8, 0.07, segs=96, rings=12) | scale(1, 1, 0.12) | rot(20, 0, 0) | mat("matte_plastic", color=(0.85, 0.75, 0.55))
+planet = _globe | add(_ring)`,
+};
+
+const codeEl = document.getElementById("code");
+const exEl = document.getElementById("examples");
+const viewEl = document.getElementById("view");
+const runBtn = document.getElementById("run");
+const glbBtn = document.getElementById("glb");
+const statusEl = document.getElementById("status");
+const diagEl = document.getElementById("diag");
+const previewEl = document.getElementById("preview");
+
+for (const name of Object.keys(EXAMPLES)) {
+  const opt = document.createElement("option");
+  opt.value = name;
+  opt.textContent = name;
+  exEl.appendChild(opt);
+}
+exEl.addEventListener("change", () => {
+  if (EXAMPLES[exEl.value]) codeEl.value = EXAMPLES[exEl.value];
+});
+codeEl.value = EXAMPLES["Ceramic mug"];
+exEl.value = "Ceramic mug";
+
+let enginePromise = null;
+function getEngine() {
+  if (!enginePromise) {
+    statusEl.textContent = "Loading WASM...";
+    enginePromise = loadViczxSculpt(fetch(new URL("./viczx-sculpt.wasm", import.meta.url)));
+  }
+  return enginePromise;
+}
+
+let lastGlb = null;
+let previewUrl = null;
+
+async function run() {
+  runBtn.disabled = true;
+  statusEl.textContent = "Running...";
+  glbBtn.disabled = true;
+  lastGlb = null;
+  try {
+    const engine = await getEngine();
+    const session = engine.createSession();
+    try {
+      const obs = session.eval(codeEl.value, { dialect: "pipe", strict: true });
+      diagEl.className = "";
+      diagEl.textContent = obs.text ?? JSON.stringify(obs, null, 2);
+      const view = viewEl.value;
+      const png = session.exportScenePngBytes(512, view);
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+      previewUrl = URL.createObjectURL(new Blob([png], { type: "image/png" }));
+      previewEl.src = previewUrl;
+      lastGlb = session.exportSceneBytes("glb");
+      glbBtn.disabled = false;
+      statusEl.textContent = `Done in ${obs.elapsed_ms ?? "?"} ms`;
+    } finally {
+      session.free();
+    }
+  } catch (err) {
+    diagEl.className = "err";
+    diagEl.textContent = String(err && err.message ? err.message : err);
+    statusEl.textContent = "Error";
+  } finally {
+    runBtn.disabled = false;
+  }
+}
+
+runBtn.addEventListener("click", run);
+codeEl.addEventListener("keydown", (e) => {
+  if (e.ctrlKey && e.key === "Enter") {
+    e.preventDefault();
+    run();
+  }
+});
+glbBtn.addEventListener("click", () => {
+  if (!lastGlb) return;
+  const url = URL.createObjectURL(new Blob([lastGlb], { type: "model/gltf-binary" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "model.glb";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
+</script>
+</body>
+</html>

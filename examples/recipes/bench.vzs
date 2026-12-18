@@ -1,0 +1,5 @@
+# Park bench: slatted seat and backrest on two iron end frames
+_slats = box(1.6, 0.4, 0.03, at=[(0, 0, 0.45), (0, 0, 0.42), (0, 0, 0.39)]) | paint("wood")
+_back = box(1.6, 0.04, 0.4, at=[(0, -0.2, 0.7), (0, -0.2, 0.75)]) | paint("wood")
+_ends = box(0.05, 0.4, 0.45, at=[(-0.7, 0, 0.225), (0.7, 0, 0.225)]) | mat("iron", color=(0.2, 0.2, 0.22), metallic=0.8, roughness=0.5)
+bench = _slats | add(_back) | add(_ends)

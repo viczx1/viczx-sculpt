@@ -1,0 +1,5 @@
+# Round wooden shield with an iron rim and a central boss
+_disc = cyl(0.4, 0.05, segs=64, axis=y) | mat("wood_raw", color=(0.5, 0.33, 0.18))
+_rim = torus(0.4, 0.025, segs=64, rings=16) | rot(90, 0, 0) | mat("iron", color=(0.4, 0.4, 0.45), metallic=0.9, roughness=0.4)
+_boss = sphere(0.09, segs=32, rings=16) | move(0, -0.03, 0) | mat("iron", color=(0.4, 0.4, 0.45), metallic=0.9, roughness=0.4)
+shield = _disc | add(_rim) | add(_boss)

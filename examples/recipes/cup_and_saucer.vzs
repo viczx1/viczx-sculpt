@@ -1,0 +1,5 @@
+# Teacup on a saucer: lathed porcelain cup with a handle, and a flat saucer
+_cup = revolve(smooth_profile([(0.0,0.1),(0.2,0.1),(0.22,0.25),(0.21,0.3)], segs=8), segs=64) | mat("porcelain", color=(0.95, 0.95, 0.92))
+_handle = arc_tube(center=(0.24, 0, 0.2), rx=0.08, rz=0.07, start=-90, end=90, r=0.02) | mat("porcelain", color=(0.95, 0.95, 0.92))
+_saucer = revolve(smooth_profile([(0.0,0.0),(0.2,0.0),(0.35,0.06)], segs=6), segs=64) | mat("porcelain", color=(0.95, 0.95, 0.92))
+cup_and_saucer = _saucer | add(_cup) | add(_handle)

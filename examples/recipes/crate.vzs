@@ -1,0 +1,4 @@
+# Wooden storage crate: hollow box with beveled edges and a rim
+_body = box(0.8, 0.8, 0.8, at=(0, 0, 0.4)) | bevel(vertical, 0.02) | shell(0.04, open_top=true)
+_rim = box(0.84, 0.84, 0.04, at=(0, 0, 0.8)) | mat("wood_raw", color=(0.5, 0.33, 0.18))
+crate = _body | add(_rim) | paint("wood", colors=[(0.55,0.36,0.18),(0.7,0.48,0.25)])

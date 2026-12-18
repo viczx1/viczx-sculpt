@@ -29,3 +29,7 @@ caulker/
 
 # built WebAssembly: rebuild with `npm run build:wasm`
 wasm/*.wasm
+
+# Browser playground build artifacts (copied from wasm build and lib/)
+docs/playground/*.wasm
+docs/playground/edge.mjs

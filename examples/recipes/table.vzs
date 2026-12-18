@@ -1,0 +1,4 @@
+# Round-cornered wooden table with four square legs
+_top = box(1.2, 0.7, 0.05, at=(0, 0, 0.75)) | bevel(vertical, 0.02) | mat("wood_varnished", color=(0.6, 0.4, 0.22))
+_legs = box(0.06, 0.06, 0.75, at=[(-0.55, -0.27, 0.375), (0.55, -0.27, 0.375), (-0.55, 0.27, 0.375), (0.55, 0.27, 0.375)])
+table = _top | add(_legs)

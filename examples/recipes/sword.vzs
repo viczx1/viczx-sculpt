@@ -1,0 +1,6 @@
+# Straight sword: tapered blade, cross guard, grip and pommel
+_blade = box(0.05, 0.012, 0.9, at=(0, 0, 0.55)) | bevel(vertical, 0.004) | mat("polished_steel", color=(0.8, 0.82, 0.88))
+_guard = box(0.22, 0.04, 0.03, at=(0, 0, 0.08)) | mat("gold", color=(0.9, 0.7, 0.3))
+_grip = cyl(0.018, 0.2, segs=24, z0=-0.2) | mat("leather", color=(0.2, 0.1, 0.05))
+_pommel = sphere(0.03, segs=24, rings=12) | move(0, 0, -0.22) | mat("gold", color=(0.9, 0.7, 0.3))
+sword = _blade | add(_guard) | add(_grip) | add(_pommel)

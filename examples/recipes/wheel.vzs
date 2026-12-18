@@ -1,0 +1,5 @@
+# Spoked wheel: rubber tyre, a metal rim, a hub and six spokes
+_tyre = torus(0.5, 0.08, segs=64, rings=24) | mat("rubber", color=(0.1, 0.1, 0.1))
+_hub = cyl(0.08, 0.1, segs=32, z0=-0.05) | rot(90, 0, 0) | mat("chrome", color=(0.8, 0.8, 0.85))
+_spokes = [box(0.4, 0.03, 0.03, at=(0.2, 0, 0)) | rot(0, 0, 60 * i) for i in range(6)] | mat("chrome", color=(0.8, 0.8, 0.85))
+wheel = _tyre | add(_hub) | add(_spokes)

@@ -1,0 +1,4 @@
+# Gold coin: flat disc with a raised rim ring
+_face = cyl(0.3, 0.04, segs=96) | mat("gold", color=(0.95, 0.75, 0.3), metallic=1.0, roughness=0.25)
+_edge = torus(0.3, 0.02, segs=96, rings=12) | mat("gold", color=(0.95, 0.75, 0.3), metallic=1.0, roughness=0.25)
+coin = _face | add(_edge)

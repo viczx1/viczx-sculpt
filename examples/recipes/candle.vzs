@@ -1,0 +1,4 @@
+# Pillar candle: wax cylinder with a rounded top and a small glowing flame
+_wax = cyl(0.04, 0.2, segs=32, z0=0) | mat("wax", color=(0.95, 0.92, 0.8))
+_flame = sphere(0.012, segs=16, rings=8) | move(0, 0, 0.22) | mat("wax", color=(1.0, 0.8, 0.4), emissive=(1.0, 0.7, 0.3), emissive_strength=3.0)
+candle = _wax | add(_flame)
