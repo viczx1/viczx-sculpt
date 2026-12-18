@@ -1,0 +1,4 @@
+# Hex bolt: hexagonal head with a helical threaded shank
+_head = cyl(0.7, 0.4, segs=6, z0=0)
+_shank = thread(0.32, 0.42, 0.16, 6) | align_z0(0.38)
+bolt = _head | add(_shank) | mat("brushed_steel", color=(0.7, 0.72, 0.78), metallic=0.9, roughness=0.3)

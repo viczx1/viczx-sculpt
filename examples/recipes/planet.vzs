@@ -1,0 +1,4 @@
+# Ringed planet: smooth blue sphere with a tilted flat ring
+_globe = sphere(0.5, segs=64, rings=32) | paint("marble", colors=[(0.15,0.3,0.6),(0.3,0.55,0.8)])
+_ring = torus(0.8, 0.07, segs=96, rings=12) | scale(1, 1, 0.12) | rot(20, 0, 0) | mat("matte_plastic", color=(0.85, 0.75, 0.55))
+planet = _globe | add(_ring)

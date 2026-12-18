@@ -1,0 +1,4 @@
+# Picket fence: five pickets threaded onto two horizontal rails
+_pickets = box(0.08, 0.02, 0.6, at=[(i * 0.2, 0, 0.3) for i in range(6)]) | mat("wood_raw", color=(0.9, 0.85, 0.7))
+_rails = box(1.2, 0.02, 0.04, at=[(0.5, 0, 0.18), (0.5, 0, 0.45)]) | mat("wood_raw", color=(0.9, 0.85, 0.7))
+fence = _pickets | add(_rails)

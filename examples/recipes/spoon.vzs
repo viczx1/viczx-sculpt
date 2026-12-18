@@ -1,0 +1,4 @@
+# Table spoon: flattened bowl on a tapered handle
+_bowl = sphere(0.1, segs=32, rings=16) | scale(1, 1.6, 0.35) | move(0, 0.2, 0) | mat("polished_steel", color=(0.8, 0.82, 0.86), metallic=1.0, roughness=0.2)
+_handle = tube([(0,0,0),(0,0.3,0),(0,0.7,0)], r=0.018) | mat("polished_steel", color=(0.8, 0.82, 0.86), metallic=1.0, roughness=0.2)
+spoon = _bowl | add(_handle)

@@ -1,0 +1,4 @@
+# Potion flask: round glass body, narrow neck and a cork stopper
+_flask = revolve(smooth_profile([(0.0,0.0),(0.2,0.0),(0.22,0.15),(0.08,0.3),(0.07,0.4)], segs=8), segs=48) | mat("frosted_glass", color=(0.3, 0.9, 0.5, 0.6), transmission=0.8, ior=1.5)
+_cork = cyl(0.075, 0.1, segs=24, z0=0.4) | mat("leather", color=(0.7, 0.5, 0.3))
+potion = _flask | add(_cork)

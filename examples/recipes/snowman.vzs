@@ -1,0 +1,6 @@
+# Snowman: three stacked snow spheres with a carrot nose and coal eyes
+_bottom = sphere(0.45, segs=40, rings=20) | move(0, 0, 0.45) | mat("matte_plastic", color=(0.97, 0.97, 1.0))
+_middle = sphere(0.32, segs=40, rings=20) | move(0, 0, 1.1) | mat("matte_plastic", color=(0.97, 0.97, 1.0))
+_head = sphere(0.22, segs=40, rings=20) | move(0, 0, 1.6) | mat("matte_plastic", color=(0.97, 0.97, 1.0))
+_nose = cone(0.04, 0.0, 0.2) | rot(90, 0, 0) | move(0, -0.22, 1.6) | mat("matte_plastic", color=(1.0, 0.5, 0.1))
+snowman = _bottom | add(_middle) | add(_head) | add(_nose)

@@ -1,0 +1,5 @@
+# Small house: brick-coloured walls, a pyramid roof and a door
+_walls = box(1.6, 1.2, 1.0, at=(0, 0, 0.5)) | paint("brick")
+_roof = cyl(1.0, 0.7, segs=4, z0=1.0) | rot(0, 0, 45) | mat("terracotta", color=(0.6, 0.2, 0.15))
+_door = box(0.3, 0.05, 0.55, at=(0, -0.62, 0.28)) | mat("wood_varnished", color=(0.35, 0.22, 0.12))
+house = _walls | add(_roof) | add(_door)
