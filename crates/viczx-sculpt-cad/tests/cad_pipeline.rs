@@ -408,7 +408,7 @@ fn mcp_root_limits_reads_writes_and_load() {
     outside_files.sort();
     assert_eq!(
         outside_files,
-        ["part.vzs", "part.step", "tet.obj"],
+        ["part.step", "part.vzs", "tet.obj"],
         "nothing may be written outside the root"
     );
     assert!(
